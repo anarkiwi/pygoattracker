@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pygoattracker"
-version = "0.11.0"
+version = "0.12.0"
 description = "Pure-Python reader, writer, and player for GoatTracker 2 (.SNG) songs"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -54,7 +54,7 @@ Issues = "https://github.com/anarkiwi/pygoattracker/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pygoattracker = ["*.lark", "specs/*.play"]
+pygoattracker = ["*.lark", "*.txt", "specs/*.play"]
 
 [tool.pytest.ini_options]
 minversion = "7.0"

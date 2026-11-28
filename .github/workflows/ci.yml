@@ -31,8 +31,9 @@ jobs:
         # never committed; pysidtracker's cache action persists all of .tunecache.
         uses: anarkiwi/pysidtracker/.github/actions/cache@v0.63.0
         with:
-          key: ${{ hashFiles('pyproject.toml', 'tests/data/hvsc_goattracker_sample.txt', 'tests/_fixture_cache.py', 'tests/_gt1_code.py', 'src/pygoattracker/gt2sources.py') }}
+          key: ${{ hashFiles('pyproject.toml', 'tests/data/hvsc_goattracker_sample.txt', 'tests/_fixture_cache.py', 'tests/_gt1_code.py', 'src/pygoattracker/gt2sources.py', 'src/pygoattracker/native_fixtures.txt') }}
           tunes: tests/data/hvsc_goattracker_sample.txt tests/_gt1_code.py
+          native: src/pygoattracker/native_fixtures.txt
       - name: pytest + coverage (> 85%)
         run: pytest --cov=pygoattracker --cov-report=term-missing --cov-fail-under=85
 

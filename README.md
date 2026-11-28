@@ -58,6 +58,11 @@ The player is a `pysidtracker` playspec of the packed GoatTracker 2 playroutine
 validated byte-exactly against a `sidplayfp` oracle across GoatTracker
 play-routine variations (see [docs/oracle-testing.md](docs/oracle-testing.md)); [docs/spec-coverage.md](docs/spec-coverage.md) proves the playspecs equal their 6502 playroutines on every reachable branch direction.
 
+`pack_song` packs a song with the real GoatTracker 2 playroutine into a 6502 memory
+image (assembled from the GoatTracker source in the fixture cache, never shipped) with the layout of
+every table it reads and a PSID writer; see
+[docs/usage.md](docs/usage.md#pack-a-song-with-the-real-playroutine).
+
 See [docs/usage.md](docs/usage.md) for building songs, playback, register logs,
 WAV rendering, NinjaTracker 2, and the command line,
 [docs/format.md](docs/format.md) for the format specification, data model, and

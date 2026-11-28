@@ -1,0 +1,3 @@
+# pysidtracker native fixtures (committed; hashes only, never the files)
+# release_id<TAB>name<TAB>sha256<TAB>description
+204226	GoatTracker_2.76.zip	c1b6b159ec0d37ae68599ac83be8934a71cd543e480eb5225f844b62151cea34	GoatTracker 2.76 release: src/player.s is the playroutine the packer assembles

@@ -113,6 +113,78 @@ grid = decompile_sid("tune.sid", subtune=0).player().render_grid(250)
 The render is validated byte-exactly against a `sidplayfp` oracle — see
 [oracle-testing.md](oracle-testing.md).
 
+## Pack a song with the real playroutine
+
+`pack_song` lays a song out as GoatTracker's relocator does and assembles
+GoatTracker 2.76's `player.s` after it, giving a memory image whose 6502 plays the
+song as `Player` does (their SID register writes are equal frame for frame from the
+second call on; the first only initialises the song):
+
+```python
+from pygoattracker import pack_song, read_sng
+
+packed = pack_song(read_sng("tune.sng"), mode="tailored")
+open("tune.sid", "wb").write(packed.sid(name="tune"))   # one PSID song per subtune
+packed.load, packed.init, packed.play                   # $1000, mt_init, mt_play
+packed.layout.code                                      # the playroutine's [start, end)
+packed.layout.tables                                    # every table it reads
+packed.as_dict()                                        # entries, defines, layout as JSON
+```
+
+`mode` chooses the relocator defines (`defines={"NOPULSE": 1, ...}` go over them):
+
+- `full`: every feature's code is compiled in, so the playroutine's bytes are
+  the same for every song with the same instrument classes (the counts of hard
+  restart, no hard restart and legato instruments are defines, as are the
+  default tempo and the hard-restart ADSR).
+- `tailored`: the defines greloc derives from the song (`gt2defines.tailored`):
+  each feature the song does not use is removed (`gt2defines.uses` lists the ones
+  it does), `NUMSONGS` is its subtunes, and `NOEFFECTS` is set where it runs no
+  command. A `NOEFFECTS` build reads the vibrato of the instrument playing now
+  rather than the one latched when the note started, as greloc's does; `Packed.build`
+  is the `Build` for the `Player` that plays the image (`live_vibrato`).
+- `spec`: the defines of the spec's own image, over which only `defines` apply
+  (the proof builds of `docs/spec-coverage.md`).
+
+The packer refuses (`PackError`) defines that remove code the song needs
+(`NOPULSE` for a song with pulse programs, `NOEFFECTS` for one with commands,
+`NOWAVEDELAY` for one with wavetable delays) and the relocator options it does not
+represent: `FIXEDPARAMS` and its `FIRSTWAVEPARAM`/`GATETIMERPARAM`, `SIMPLEPULSE`,
+`FIRSTNOTE` (a trimmed frequency table, or a song carrying one), `SOUNDSUPPORT` and
+`VOLSUPPORT`, and a song with a tuning of its own. Dropped instrument columns and
+the relocator's tiling of the song and pattern tables are never produced: the
+columns, the four tables (256 bytes each, with `NOWAVEDELAY` waveforms packed
+without the delay shift as greloc packs them) and the pointer tables are always
+laid out in full. `strict=False` skips the refusals for builds whose defines the caller vouches for.
+`decompile_sid` does not read these images (`SidParseError: song and pattern tables
+do not tile one block`): it needs the song and pattern pointer columns
+tiled one after another as the relocator emits them, while the packer places each in a
+slot of its own (and the instrument columns and tables likewise).
+
+`Packed.layout` lists the playroutine's code range and every table it reads as
+`Span(name, address, length, kind)`: the nine instrument columns, the wave, pulse,
+filter and speed tables (a speed table starts at its zero entry, the byte before its
+label), the song and pattern pointer tables, the frequency tables, each orderlist
+and pattern, and the constant tables inside the code (`mt_tick0jumptbl`,
+`mt_effectjumptbl`, `mt_funktempotbl`). `Layout.holds(address)` tests membership.
+
+The playroutine source is not vendored. GoatTracker 2 is distributed under the GPL;
+`player.s` carries its own notice (free use of the source and of the binaries made from
+it), but the package is Apache-2.0 and keeps no copy of it. `pack_song` reads
+`src/player.s` of the GoatTracker 2.76 release (CSDb release 204226) from
+pysidtracker's native fixture cache, resolved by the SHA-256 the committed manifest
+`src/pygoattracker/native_fixtures.txt` records. A cold cache raises `CsdbFetchError`
+naming the command that fills it:
+
+```bash
+pysid-fixtures fetch $(python -c "from pygoattracker import gt2sources; print(gt2sources.native_manifest())")
+```
+
+`cache_dir=` names another cache root. `source=` instead takes the playroutine's
+text, the path of a `player.s` (with `release=` naming the release whose behaviour it
+has), a parsed tree, or the name of a pinned release (`gt2stereo_277/player`, which six
+channels need). The tests skip while the cache is cold.
+
 ## Write a SID register log
 
 ```python

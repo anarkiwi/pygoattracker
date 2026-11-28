@@ -376,7 +376,9 @@ def _padded(data, size: int) -> bytes:
     return data + bytes(size - len(data))
 
 
-def _data(mem: _Memory, sym: dict, song: TypedSong, build: Build, freq) -> tuple:
+def _data(
+    mem: _Memory, sym: dict, song: TypedSong, build: Build, freq, wave: int
+) -> tuple:
     """Instruments, tables and the frequency table in fixed slots, the song and
     pattern tables, then the orderlists and patterns; ``(marks, spans)``: the
     address of each orderlist's loop mark and its channel, and every table's span."""
@@ -385,7 +387,7 @@ def _data(mem: _Memory, sym: dict, song: TypedSong, build: Build, freq) -> tuple
         sym[name] = mem.put(_padded(col, C.MAX_INSTR))
         spans.append(Span(name, sym[name], len(song.instruments), "column"))
     tables = (
-        _pairs(song.wavetable, lambda r: _wave_packed(*wave_bytes(r), WAVE_NEW)),
+        _pairs(song.wavetable, lambda r: _wave_packed(*wave_bytes(r), wave)),
         _pairs(song.pulsetable, pulse_bytes),
         _pairs(song.filtertable, _filter_packed),
         _pairs(song.speedtable, speed_bytes),
@@ -474,9 +476,11 @@ def song_image(
     build: Build | None = None,
     state: PlayerState | None = None,
     freq_table=None,
+    wave: int = WAVE_NEW,
 ) -> SongImage:
     """``song`` packed behind a stub player as ``build`` plays it, from ``state``,
-    with the 128 note frequencies ``freq_table`` (None: the editor's)."""
+    with the 128 note frequencies ``freq_table`` (None: the editor's) and the
+    wavetable as ``wave`` (``WAVE_NEW``, or ``WAVE_NONE`` for NOWAVEDELAY) packs it."""
     build = build or Build()
     typed = song if isinstance(song, TypedSong) else TypedSong.from_song(song)
     deftempo = _deftempo(typed)
@@ -493,7 +497,7 @@ def song_image(
     _variables(mem, sym, channels)
     _dispatch(mem, sym)
     freq = C.FREQ_TABLE if freq_table is None else tuple(freq_table)[:_NOTES]
-    marks, spans = _data(mem, sym, typed, build, freq)
+    marks, spans = _data(mem, sym, typed, build, freq, wave)
     entry = sym["mt_play"]
     init, play = _stub(mem, sym, channels, build, state, _held(state, build, voices))
     if state is not None:

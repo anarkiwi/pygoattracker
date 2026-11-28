@@ -17,7 +17,7 @@ from pysidtracker.playspec import SpecPlayer
 from pygoattracker import gt2defines, gt2sources, gt2spec
 from pygoattracker import constants as C
 from pygoattracker.gt2asm import AssemblyError, assemble, referenced
-from pygoattracker.packed import Build
+from pygoattracker.packed import WAVE_NEW, WAVE_NONE, Build
 from pygoattracker.songimage import BASE, Span, song_image
 from pygoattracker.typed import TypedSong
 
@@ -49,7 +49,7 @@ _DATA = (
 CODE = 0x8000
 MONO = "gt2_276/player"
 STEREO = "gt2stereo_277/player"
-MODES = ("full", "spec")
+MODES = ("full", "tailored", "spec")
 _ZP = 0xFC
 _ZPGHOST = 0xE0
 _JSR, _RTS = 0x20, 0x60
@@ -61,6 +61,10 @@ _DISPATCH = (
     ),
     ("mt_effect_0", ("0", "12", "3", "4")),
 )
+
+
+class PackError(ValueError):
+    """The song or defines ask for what the packer does not represent."""
 
 
 @dataclass(frozen=True)
@@ -201,9 +205,22 @@ def _defines(typed: TypedSong, mode: str, defines) -> dict:
         raise ValueError(f"mode {mode!r} is not one of {MODES}")
     base = {
         "full": lambda: gt2defines.full(len(typed.subtunes)),
+        "tailored": lambda: gt2defines.tailored(typed),
         "spec": dict,
     }[mode]()
     return base | dict(defines or {})
+
+
+def _refusals(typed: TypedSong, sym: dict) -> list:
+    """What the packer cannot represent or what removes code ``typed`` needs."""
+    out = []
+    if typed.simplepulse:
+        out.append("the song's pulsetable is in SIMPLEPULSE form")
+    if typed.firstnote:
+        out.append("the song's frequency table is trimmed (FIRSTNOTE)")
+    if typed.freq and tuple(typed.freq[: len(C.FREQ_TABLE)]) != tuple(C.FREQ_TABLE):
+        out.append("the song has a tuning of its own (a frequency table)")
+    return out + gt2defines.problems(typed, sym)
 
 
 def pack_song(
@@ -215,18 +232,23 @@ def pack_song(
     release: str | None = None,
     build: Build | None = None,
     address: int = CODE,
+    strict: bool = True,
 ) -> Packed:
     """``song`` packed with a playroutine assembled at ``address``.
 
-    ``mode`` is ``full`` (every feature's code) or ``spec`` (the spec image's);
-    ``defines`` go over it. ``source``, ``release`` and ``build`` pick the
-    playroutine and the spec's options."""
+    ``mode`` is ``full`` (every feature's code), ``tailored`` (the defines greloc
+    derives from the song) or ``spec`` (the spec image's); ``defines`` go over it.
+    ``strict`` refuses unrepresentable relocator options and defines that remove
+    code the song needs; ``source``, ``release`` and ``build`` as in the docs."""
     build = build or Build()
     typed = song if isinstance(song, TypedSong) else TypedSong.from_song(song)
     given = _defines(typed, mode, defines)
     if "NOEFFECTS" in given:
         build = replace(build, live_vibrato=bool(given["NOEFFECTS"]))
-    img = song_image(typed, build)
+    wave = WAVE_NONE if given.get("NOWAVEDELAY") else WAVE_NEW
+    img = song_image(typed, build, wave=wave)
+    if strict and (bad := _refusals(typed, img.found.symbols | given)):
+        raise PackError("; ".join(bad))
     stereo = img.found.get("NUMCHANNELS", 3) > C.MAX_CHN
     name, tree = load_playroutine(source, release, stereo)
     used = referenced(tree[0])
@@ -245,6 +267,8 @@ def pack_song(
         if pages != {found[base] >> 8}:
             raise AssemblyError(f"{name}: the {prefix}* handlers span pages")
     image = bytearray(img.data)
+    first = min(symbols[k] for k in _DATA if k in symbols)
+    image[: first - BASE] = bytes(first - BASE)
     image += bytes(address - BASE - len(image)) + code
     play = found["mt_play"]
     if build.calls > 1:

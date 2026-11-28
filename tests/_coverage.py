@@ -90,6 +90,7 @@ class Gt2Build:
             defines=dict(self.defines),
             source=self.source,
             build=self.build,
+            strict=False,
         )
 
     def frames(self, song, subtune: int) -> int:

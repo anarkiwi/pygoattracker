@@ -16,7 +16,7 @@ from pygoattracker import Player, gt2defines, gt2sources
 from pygoattracker import constants as C
 from pygoattracker import typed as T
 from pygoattracker.model import Pattern, Repeat, entry_from_byte
-from pygoattracker.pack import MONO, load_playroutine, pack_song
+from pygoattracker.pack import MONO, PackError, load_playroutine, pack_song
 from pygoattracker.packed import Build, orderlist_bytes, pattern_rows
 from pygoattracker.songimage import BASE
 from pygoattracker.typed import packed_rows, raw_rows, rows_of
@@ -24,6 +24,21 @@ from tests import _gensongs as gen
 
 FRAMES = 240
 SWEEP = gen.sweep()
+NO_COMMANDS = (
+    "gate",
+    "transpose",
+    "repeat",
+    "nohr",
+    "legato",
+    "firstwavecmd",
+    "wavedelay",
+    "pulse",
+    "pulsemod",
+    "filter",
+    "filtermod",
+    "instrvib",
+    "multisong",
+)
 
 
 @pytest.fixture(name="release", scope="module", autouse=True)
@@ -52,6 +67,13 @@ def assert_plays_as_spec(song, packed):
         assert (want[1:] == got[1:FRAMES]).all(), sub
 
 
+@pytest.mark.parametrize("size", ["tiny", "small", "large"])
+def test_songs_use_their_features(size):
+    """Each sweep song uses exactly the features it was made with, read off its data."""
+    for k, feats in enumerate(SWEEP):
+        assert gt2defines.uses(gen.song(size, feats, 3, k)) == feats
+
+
 def test_sweep_adds_one_feature_a_step():
     """The sweep starts plain and adds one feature (with what it needs) per step."""
     assert SWEEP[0] == () and set(SWEEP[-1]) == set(gt2defines.FEATURES)
@@ -66,18 +88,20 @@ def test_closure_rejects_unknown():
     assert gt2defines.closure(["setpulseptr"]) == ("pulse", "setpulseptr")
 
 
+@pytest.mark.parametrize("mode", ["full", "tailored"])
 @pytest.mark.parametrize("size", ["tiny", "small"])
-def test_6502_plays_as_the_spec(size):
+def test_6502_plays_as_the_spec(mode, size):
     """Every sweep song's packed 6502 equals the spec on every subtune."""
     for k, feats in enumerate(SWEEP[:: 1 if size == "tiny" else 4]):
-        song = gen.song(size, feats, 7, k, full=True)
-        assert_plays_as_spec(song, pack_song(song))
+        song = gen.song(size, feats, 7, k, full=mode == "full")
+        assert_plays_as_spec(song, pack_song(song, mode=mode))
 
 
 def test_6502_plays_as_the_spec_on_larger_songs():
-    """A medium song with every feature plays as the spec."""
+    """Medium songs with every feature play as the spec in both modes."""
     song = gen.song("medium", SWEEP[-1], 5, 1, full=True)
-    assert_plays_as_spec(song, pack_song(song))
+    for mode in ("full", "tailored"):
+        assert_plays_as_spec(song, pack_song(song, mode=mode))
 
 
 def test_full_mode_is_one_playroutine():
@@ -89,6 +113,96 @@ def test_full_mode_is_one_playroutine():
         for k, feats in enumerate(SWEEP[::6])
     }
     assert len(codes) == 1
+
+
+def test_tailored_removes_code():
+    """A plain song's tailored playroutine is smaller than the full mode's, and a
+    feature's define comes back when the song uses it."""
+    song = gen.song("tiny", (), 0, 0)
+    tailored, full = pack_song(song, mode="tailored"), pack_song(song)
+    assert len(tailored.playroutine()) < len(full.playroutine())
+    assert tailored.defines["NOPULSE"] == 1 and full.defines["NOPULSE"] == 0
+    pulse = pack_song(gen.song("tiny", ("pulse",), 0, 0), mode="tailored")
+    assert pulse.defines["NOPULSE"] == 0 and pulse.defines["NOVIB"] == 1
+
+
+def test_noeffects_follows_commands():
+    """The tailored mode sets NOEFFECTS exactly where the song runs no command."""
+    plain = gen.song("small", NO_COMMANDS, 2, 0)
+    assert pack_song(plain, mode="tailored").defines["NOEFFECTS"] == 1
+    for feats in (("portamento",), ("wavecmd",), ("tempo",)):
+        song = gen.song("small", feats, 2, 0)
+        assert pack_song(song, mode="tailored").defines["NOEFFECTS"] == 0
+
+
+def test_noeffects_vibrato_follows_the_current_instrument():
+    """A NOEFFECTS build reads the vibrato of the instrument playing now, as the spec's
+    live_vibrato does, so it can differ from the full mode's latched one."""
+    differ = 0
+    for seed in range(4):
+        song = gen.song("small", NO_COMMANDS, seed, 12, full=True)
+        live = pack_song(song, defines={"NOEFFECTS": 1})
+        latched = pack_song(song)
+        assert live.build.live_vibrato and not latched.build.live_vibrato
+        assert_plays_as_spec(song, live)
+        for sub in range(len(song.subtunes)):
+            differ += not (_grid(live, sub) == _grid(latched, sub)).all()
+    assert differ
+
+
+def test_nowavedelay_repacks_waveforms():
+    """With NOWAVEDELAY the waveforms are packed without the delay shift."""
+    song = gen.song("tiny", ("gate",), 0, 1)
+    plain, packed = pack_song(song), pack_song(song, mode="tailored")
+    assert packed.defines["NOWAVEDELAY"] == 1
+    lo = plain.layout.of_kind("table")[0]
+    assert lo.name == "mt_wavetbl"
+    rows = slice(lo.address - BASE, lo.address - BASE + lo.length)
+    shifted = [
+        b + 0x10 if C.WAVELASTDELAY < b < C.WAVECMD else b for b in packed.image[rows]
+    ]
+    assert bytes(shifted) == plain.image[rows]
+    assert_plays_as_spec(song, packed)
+
+
+def test_refusals():
+    """Defines that remove code the song needs, and relocator options the packer does
+    not represent, are refused; strict off packs them."""
+    song = gen.song("small", ("pulse", "wavedelay", "portamento"), 1, 0)
+    for define in ("NOPULSE", "NOWAVEDELAY", "NOPORTAMENTO", "NOEFFECTS"):
+        with pytest.raises(PackError, match=define):
+            pack_song(song, defines={define: 1})
+    for define in gt2defines.UNSUPPORTED:
+        with pytest.raises(PackError, match=define):
+            pack_song(song, defines={define: 1})
+    assert pack_song(song, defines={"NOPULSE": 1}, strict=False).defines["NOPULSE"]
+    with pytest.raises(PackError, match="NONORMALSPEED"):
+        pack_song(song, mode="tailored", defines={"NONORMALSPEED": 1})
+
+
+def test_refuses_what_song_image_cannot_lay_out():
+    """A pulsetable in SIMPLEPULSE form, a trimmed or retuned frequency table and a
+    SIMPLEPULSE build are refused."""
+    song = gen.song("tiny", (), 0, 0)
+    for changed in (
+        replace(song, simplepulse=True),
+        replace(song, firstnote=4),
+        replace(song, freq=(1,) * 128),
+    ):
+        with pytest.raises(PackError):
+            pack_song(changed)
+    with pytest.raises(PackError, match="SIMPLEPULSE"):
+        pack_song(song, build=Build(simplepulse=True), mode="spec")
+    assert pack_song(replace(song, freq=tuple(C.FREQ_TABLE)))
+
+
+def test_bad_arguments():
+    """An unknown mode and a playroutine placed over the song's data are errors."""
+    song = gen.song("tiny", (), 0, 0)
+    with pytest.raises(ValueError, match="mode"):
+        pack_song(song, mode="small")
+    with pytest.raises(ValueError, match="runs past"):
+        pack_song(song, address=BASE)
 
 
 def _mem(packed):
@@ -111,10 +225,11 @@ def _entries(raw):
     return out
 
 
-def test_layout_holds_the_song():
+@pytest.mark.parametrize("mode", ["full", "tailored"])
+def test_layout_holds_the_song(mode):
     """The bytes at each layout address read back as the song's data."""
     song = gen.song("medium", SWEEP[-1], 2, 3, full=True)
-    packed = pack_song(song)
+    packed = pack_song(song, mode=mode)
     mem, lay = _mem(packed), packed.layout
     tables = {t.name: t for t in lay.tables}
 
@@ -174,11 +289,12 @@ def test_layout_lists_the_jump_tables():
     assert mem[const["mt_funktempotbl"].address] == 8
 
 
-def test_play_reads_only_the_layout():
+@pytest.mark.parametrize("mode", ["full", "tailored"])
+def test_play_reads_only_the_layout(mode):
     """Every load play makes outside the stack, I/O and zero page lies in the playroutine
     or a layout table, orderlist or pattern; every orderlist and pattern is read."""
     song = gen.song("small", SWEEP[-1], 4, 5, full=True)
-    packed = pack_song(song)
+    packed = pack_song(song, mode=mode)
     lay = packed.layout
     ok = np.zeros(0x10000, bool)
     ok[:0x200] = ok[0xD000:0xE000] = True
@@ -227,7 +343,7 @@ def test_layout_is_json():
 def test_spec_binds_to_the_assembled_playroutine():
     """The spec bound to the packed image plays as the 6502."""
     song = gen.song("small", SWEEP[10], 1, 10)
-    packed = pack_song(song)
+    packed = pack_song(song, mode="tailored")
     spec = packed.spec(0)
     cpu = TunePlayer(packed.sid(), 0)
     for _ in range(60):

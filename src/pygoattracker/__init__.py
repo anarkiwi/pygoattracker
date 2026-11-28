@@ -44,6 +44,7 @@ from pygoattracker.model import (
     Transpose,
     entry_from_byte,
 )
+from pygoattracker.pack import Layout, PackError, Packed, pack_song
 from pygoattracker.player import Player, iter_frames
 from pygoattracker.reader import parse_sng, read_sng
 from pygoattracker.sid import (
@@ -80,6 +81,7 @@ __all__ = [
     "Gt1Sng",
     "Gt1Song",
     "Instrument",
+    "Layout",
     "NinjaCommand",
     "NinjaParseError",
     "NinjaPattern",
@@ -87,6 +89,8 @@ __all__ = [
     "NinjaSong",
     "NinjaValidationError",
     "Orderlist",
+    "PackError",
+    "Packed",
     "PackedInfo",
     "PackedLayout",
     "Pattern",
@@ -115,6 +119,7 @@ __all__ = [
     "gt_to_nt2",
     "iter_frames",
     "iter_register_writes",
+    "pack_song",
     "parse_gts1",
     "parse_nt2",
     "parse_sid_header",

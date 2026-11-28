@@ -1,6 +1,6 @@
-"""A GoatTracker 2 playroutine source assembled at test time, never committed.
+"""A GoatTracker 2 playroutine source assembled from its parsed tree.
 
-:func:`assemble` lays a :func:`tests._gt2refs.sources` tree out as Magnus Lind's
+:func:`assemble` lays a :func:`pygoattracker.gt2sources.sources` tree out as Magnus Lind's
 assembler does (passes until labels settle, zero page for operands known below
 ``$100``) and names every symbol in a :class:`~pygoattracker.gt2spec.Match`.
 """
@@ -9,8 +9,7 @@ from __future__ import annotations
 
 from jennings.opcodes import OPCODES
 
-from pygoattracker.gt2match import Match
-from pygoattracker.gt2match import _Env
+from pygoattracker.gt2match import Match, _Env
 
 _ENCODE = {v: op for op, v in sorted(OPCODES.items(), reverse=True)}
 _FORMS = {"mem": ("zp", "abs"), "memx": ("zpx", "absx"), "memy": ("zpy", "absy")}

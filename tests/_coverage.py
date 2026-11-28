@@ -31,11 +31,11 @@ from tests import _gt1_code, _proof_songs
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import spec_memcheck  # noqa: E402  pylint: disable=wrong-import-position
-from tests._gt2asm import AssemblyError, assemble
+from pygoattracker.gt2asm import AssemblyError, assemble
 from tests._gt2refs import sources
 from tests.test_gt2_inplace import MEMORY
 from tests.test_oracle_hvsc import TUNES
-from tests._gt2pack import pack
+from pygoattracker.pack import pack
 from tests.conftest import pass_frames
 
 
@@ -82,7 +82,8 @@ class Gt2Build:
     defines: tuple = ()
 
     def pack(self, song):
-        """``song`` packed with this build."""
+        """``song`` packed with this build (a skip while the sources are offline)."""
+        sources()
         return pack(song, self.source, self.build, **dict(self.defines))
 
     def frames(self, song, subtune: int) -> int:

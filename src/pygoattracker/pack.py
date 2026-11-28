@@ -1,4 +1,4 @@
-"""A song packed with a GoatTracker 2 playroutine assembled at test time.
+"""A song packed with a GoatTracker 2 playroutine assembled from its source.
 
 :func:`pack` lays the song's data out as :func:`~pygoattracker.songimage.song_image`
 does and assembles a release's playroutine source after it with the image's
@@ -13,10 +13,10 @@ from pysidtracker.header import write_psid
 from pysidtracker.playspec import SpecPlayer
 
 from pygoattracker import gt2spec
+from pygoattracker.gt2asm import AssemblyError, assemble, referenced
+from pygoattracker.gt2sources import sources
 from pygoattracker.packed import Build
 from pygoattracker.songimage import BASE, song_image
-from tests._gt2asm import AssemblyError, assemble, referenced
-from tests._gt2refs import sources
 
 _DATA = (
     "mt_insad",
@@ -93,7 +93,7 @@ class Packed:
 
 
 def pack(song, source: str, build: Build | None = None, **defines) -> Packed:
-    """``song`` packed with playroutine ``source`` (a :func:`tests._gt2refs.sources`
+    """``song`` packed with playroutine ``source`` (a :func:`pygoattracker.gt2sources.sources`
     name), ``build``'s options and the relocator ``defines`` given."""
     build = build or Build()
     img = song_image(song, build)

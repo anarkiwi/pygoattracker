@@ -262,6 +262,26 @@ them instead. Some mappings are inherently approximate: pulse widths quantize to
 NinjaTracker's mirrored 8-bit register, filter resonance couples to the
 passband, and vibrato parameters map by analogy.
 
+### Packed image layout
+
+`pack_song` places the song at `$1000` (`songimage.BASE`) in the order greloc emits
+it, each table in a fixed slot, and the assembled playroutine at `$8000` after it:
+
+| Data | Size | Label |
+| --- | --- | --- |
+| instrument columns, in greloc's class order: AD, SR, wave, pulse, filter pointers, vibrato parameter and delay, gate timer, first wave | 64 bytes each | `mt_insad` ... `mt_insfirstwave` |
+| wave, pulse, filter and speed tables, left then right column; a zero entry, then rows from 1 | 256 bytes each | `mt_wavetbl`/`mt_notetbl`, `mt_pulsetimetbl`/`mt_pulsespdtbl`, `mt_filttimetbl`/`mt_filtspdtbl`, `mt_speedlefttbl`/`mt_speedrighttbl` (the label is row 1) |
+| note frequencies, low then high | 128 bytes each | `mt_freqtbllo`, `mt_freqtblhi` |
+| orderlist pointers (a subtune's three or six voices in turn), then pattern pointers, low then high | 256 bytes each | `mt_songtbllo/hi`, `mt_patttbllo/hi` |
+| orderlists, each ending `$FF` and its restart position | | |
+| packed patterns, each ending `$FF` | | |
+
+The layout the packer returns (`Packed.layout`) lists what the playroutine reads
+(rows rather than slots) and the playroutine's code range, which holds its
+variables and its own constant tables: the tick-0 and effect jump tables (the low
+bytes of the handlers a command selects, whose handlers share one page) and the
+funk tempo pair. The bytes before the first column are zero.
+
 ## Player and playback notes
 
 The player (`Player`) is a `pysidtracker.playspec.SpecPlayer` running

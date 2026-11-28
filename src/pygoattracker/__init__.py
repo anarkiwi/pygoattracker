@@ -66,7 +66,7 @@ from pygoattracker.writer import build_sng, validate_song, write_sng
 from pygoattracker.packed import Build, PackedLayout, PlayerBuild, PlayerState
 from pygoattracker.typed import TypedSong
 
-__version__ = "0.11.0"
+__version__ = "0.12.0"
 
 __all__ = [
     "Build",

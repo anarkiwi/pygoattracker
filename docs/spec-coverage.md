@@ -10,7 +10,7 @@
 - GoatTracker 2: each release's `player.s`/`altplayer.s` (V2.35–V2.76, stereo
   V2.59–V2.77) assembled at test time by `src/pygoattracker/gt2asm.py` from the pinned release
   archives, over the data `pygoattracker.songimage.song_image` lays out
-  (`src/pygoattracker/pack.py`), with the relocator defines of each variant: full features,
+  (`pygoattracker.pack.pack_song` in its `spec` mode, unchecked), with the relocator defines of each variant: full features,
   NODIRECTWAVE, buffered writes, ghost and zero-page ghost registers, SIMPLEPULSE,
   pulse/realtime skips off, NOEFFECTS, no hard-restart or legato instrument,
   NOWAVECMD, the minimal optimized build and 3x multispeed. The assembler reproduces

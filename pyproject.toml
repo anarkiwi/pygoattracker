@@ -54,7 +54,7 @@ Issues = "https://github.com/anarkiwi/pygoattracker/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pygoattracker = ["*.lark", "specs/*.play"]
+pygoattracker = ["*.lark", "*.txt", "specs/*.play"]
 
 [tool.pytest.ini_options]
 minversion = "7.0"

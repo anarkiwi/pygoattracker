@@ -7,6 +7,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from pysidtracker.fixtures import CsdbFetchError, load_manifest
 from pysidtracker.header import parse_sid_header
 from pysidtracker.irqhost import TunePlayer
 from pysidtracker.oracle import EmuPlayer
@@ -43,9 +44,9 @@ NO_COMMANDS = (
 
 @pytest.fixture(name="release", scope="module", autouse=True)
 def fixture_release():
-    """The pinned playroutine source, a skip while it cannot be downloaded."""
+    """GoatTracker 2.76's playroutine from the native cache, a skip while it is cold."""
     try:
-        return gt2sources.release(MONO)
+        return gt2sources.native_release()
     except TuneFetchError as exc:
         return pytest.skip(f"cannot download: {exc}")
 
@@ -364,30 +365,47 @@ def test_calls_idle_and_stereo_playroutine():
     song = gen.song("tiny", (), 0, 0)
     packed = pack_song(song, build=Build(calls=2, idle=(1,)))
     assert packed.play > packed.found["mt_play"] and packed.channels == (0, 2)
-    stereo = pack_song(
-        replace(
-            song,
-            subtunes=tuple(replace(s, channels=s.channels * 2) for s in song.subtunes),
-        ),
-        defines={"NOAUTHORINFO": 1},
+    wide = replace(
+        song, subtunes=tuple(replace(s, channels=s.channels * 2) for s in song.subtunes)
     )
+    with pytest.raises(PackError, match="stereo"):
+        pack_song(wide)
+    stereo = pack_song(wide, defines={"NOAUTHORINFO": 1}, source="gt2stereo_277/player")
     assert stereo.found.name == "gt2stereo_277/player"
 
 
-def test_sources_are_named_parsed_or_read(tmp_path):
-    """A playroutine is a release name, a parsed tree or a player.s path; each
-    assembles the same playroutine."""
+def test_sources_are_cached_named_parsed_or_read(tmp_path):
+    """A playroutine is the cached release, a release name, a parsed tree, source text
+    or a player.s path; each assembles the same playroutine."""
     song = gen.song("tiny", (), 0, 0)
     want = pack_song(song).playroutine()
     assert pack_song(song, source=MONO).playroutine() == want
     assert pack_song(song, source=gt2sources.release(MONO)).playroutine() == want
     with zipfile.ZipFile(io.BytesIO(gt2sources.archive("gt2_276.zip"))) as z:
-        path = tmp_path / "player.s"
-        path.write_bytes(z.read("src/player.s"))
+        text = z.read("src/player.s").decode("latin-1")
+    path = tmp_path / "player.s"
+    path.write_bytes(text.encode("latin-1"))
+    assert pack_song(song, source=text, release="gt2_276").playroutine() == want
     assert pack_song(song, source=path, release="gt2_276").playroutine() == want
     assert load_playroutine(path)[0] == MONO
     with pytest.raises(KeyError):
         gt2sources.release("gt2_276/nosuch")
+
+
+def test_a_cold_cache_says_how_to_fill_it(tmp_path):
+    """Without the release in the native cache the error names the fetch command."""
+    with pytest.raises(CsdbFetchError, match="pysid-fixtures fetch .*native_fixtures"):
+        pack_song(gen.song("tiny", (), 0, 0), cache_dir=tmp_path)
+
+
+def test_the_manifest_pins_the_release():
+    """The committed manifest names GoatTracker 2.76's CSDb release and its SHA-256,
+    which the archive the named release reads has."""
+    entry = load_manifest(gt2sources.native_manifest())[0]
+    assert (entry.release_id, entry.sha256) == (
+        "204226",
+        gt2sources.ARCHIVES["gt2_276.zip"][1],
+    )
 
 
 def test_archive_reads_a_given_cache(tmp_path):

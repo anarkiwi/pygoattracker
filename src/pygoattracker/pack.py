@@ -48,7 +48,6 @@ _DATA = (
 )
 CODE = 0x8000
 MONO = "gt2_276/player"
-STEREO = "gt2stereo_277/player"
 MODES = ("full", "tailored", "spec")
 _ZP = 0xFC
 _ZPGHOST = 0xE0
@@ -183,19 +182,25 @@ class Packed:
         }
 
 
-def load_playroutine(source=None, release: str | None = None, stereo: bool = False):
+def load_playroutine(
+    source=None, release: str | None = None, stereo: bool = False, cache_dir=None
+):
     """``(name, (tree, rewritten))`` of a playroutine source.
 
-    None is the pinned release (:data:`MONO`, or :data:`STEREO`); a ``str`` names
-    another release; a path is a ``player.s`` read as ``release``; else a parsed tree.
-    """
-    default = STEREO if stereo else MONO
-    if source is None or isinstance(source, str):
-        name = source or default
-        return name, gt2sources.release(name)
-    name = f"{release}/player" if release else default
+    None is GoatTracker 2.76 from the native fixture cache (``cache_dir``); a path
+    is a ``player.s`` read as ``release``, a ``str`` of source lines its text, any
+    other ``str`` a pinned release name (``gt2_255/player``); else a parsed tree."""
+    name = f"{release}/player" if release else MONO
+    if source is None:
+        if stereo:
+            raise PackError("six channels need a stereo playroutine as source=")
+        return name, gt2sources.native_release(cache_dir)
+    if isinstance(source, str) and "\n" not in source:
+        return source, gt2sources.release(source)
     if isinstance(source, (os.PathLike, Path)):
-        return name, gt2sources.parse(Path(source).read_text(encoding="latin-1"))
+        source = Path(source).read_text(encoding="latin-1")
+    if isinstance(source, str):
+        return name, gt2sources.parse(source)
     return name, source
 
 
@@ -233,13 +238,15 @@ def pack_song(
     build: Build | None = None,
     address: int = CODE,
     strict: bool = True,
+    cache_dir=None,
 ) -> Packed:
     """``song`` packed with a playroutine assembled at ``address``.
 
     ``mode`` is ``full`` (every feature's code), ``tailored`` (the defines greloc
     derives from the song) or ``spec`` (the spec image's); ``defines`` go over it.
     ``strict`` refuses unrepresentable relocator options and defines that remove
-    code the song needs; ``source``, ``release`` and ``build`` as in the docs."""
+    code the song needs; ``source``, ``release``, ``cache_dir`` pick the playroutine
+    (:func:`load_playroutine`) and ``build`` the spec's options."""
     build = build or Build()
     typed = song if isinstance(song, TypedSong) else TypedSong.from_song(song)
     given = _defines(typed, mode, defines)
@@ -250,7 +257,7 @@ def pack_song(
     if strict and (bad := _refusals(typed, img.found.symbols | given)):
         raise PackError("; ".join(bad))
     stereo = img.found.get("NUMCHANNELS", 3) > C.MAX_CHN
-    name, tree = load_playroutine(source, release, stereo)
+    name, tree = load_playroutine(source, release, stereo, cache_dir)
     used = referenced(tree[0])
     sym = img.found.symbols | given
     symbols = {

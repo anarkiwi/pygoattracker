@@ -170,12 +170,20 @@ and pattern, and the constant tables inside the code (`mt_tick0jumptbl`,
 
 The playroutine source is not vendored. GoatTracker 2 is distributed under the GPL;
 `player.s` carries its own notice (free use of the source and of the binaries made from
-it), but the package is Apache-2.0 and keeps no copy of it. `pack_song` reads the
-pinned GoatTracker 2.76 release (`gt2_276/player`; `gt2stereo_277/player` for six
-channels) from its archive, downloaded once into pysidtracker's cache and verified by
-SHA-256 (`gt2sources.release(name, cache_dir=None)`). `source=` takes another
-release name, a parsed tree, or a path to a `player.s` (with `release=` naming
-the release whose behaviour it has).
+it), but the package is Apache-2.0 and keeps no copy of it. `pack_song` reads
+`src/player.s` of the GoatTracker 2.76 release (CSDb release 204226) from
+pysidtracker's native fixture cache, resolved by the SHA-256 the committed manifest
+`src/pygoattracker/native_fixtures.txt` records. A cold cache raises `CsdbFetchError`
+naming the command that fills it:
+
+```bash
+pysid-fixtures fetch $(python -c "from pygoattracker import gt2sources; print(gt2sources.native_manifest())")
+```
+
+`cache_dir=` names another cache root. `source=` instead takes the playroutine's
+text, the path of a `player.s` (with `release=` naming the release whose behaviour it
+has), a parsed tree, or the name of a pinned release (`gt2stereo_277/player`, which six
+channels need). The tests skip while the cache is cold.
 
 ## Write a SID register log
 

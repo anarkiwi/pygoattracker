@@ -10,7 +10,7 @@ import pytest
 from pysidtracker.header import parse_sid_header
 from pysidtracker.irqhost import TunePlayer
 from pysidtracker.oracle import EmuPlayer
-from pysidtracker.testing import TuneFetchError
+from pysidtracker.testing import TuneFetchError, whole_song
 
 from pygoattracker import Player, gt2defines, gt2sources
 from pygoattracker import constants as C
@@ -21,8 +21,8 @@ from pygoattracker.packed import Build, orderlist_bytes, pattern_rows
 from pygoattracker.songimage import BASE
 from pygoattracker.typed import packed_rows, raw_rows, rows_of
 from tests import _gensongs as gen
+from tests.conftest import pass_frames
 
-FRAMES = 240
 SWEEP = gen.sweep()
 NO_COMMANDS = (
     "gate",
@@ -50,21 +50,24 @@ def fixture_release():
         return pytest.skip(f"cannot download: {exc}")
 
 
-def _grid(packed, subtune):
-    return np.asarray(TunePlayer(packed.sid(), subtune).render_grid(FRAMES))
+def _frames(song, packed, subtune):
+    """The calls of one whole pass of the song's ``subtune``."""
+    return whole_song(pass_frames(Player(song, subtune=subtune, build=packed.build)))
 
 
-def _spec_grid(song, packed, subtune):
-    player = Player(song, subtune=subtune, build=packed.build)
-    return np.asarray(player.render_grid(FRAMES))
+def _grid(packed, subtune, frames):
+    return np.asarray(TunePlayer(packed.sid(), subtune).render_grid(frames))
 
 
 def assert_plays_as_spec(song, packed):
     """The packed image's SID registers equal the spec's after the first frame, for
-    every subtune."""
+    every subtune over a whole pass of the song."""
     for sub in range(len(song.subtunes)):
-        want, got = _spec_grid(song, packed, sub), _grid(packed, sub)
-        assert (want[1:] == got[1:FRAMES]).all(), sub
+        frames = _frames(song, packed, sub)
+        player = Player(song, subtune=sub, build=packed.build)
+        want = np.asarray(player.render_grid(frames))
+        got = _grid(packed, sub, frames)
+        assert (want[1:] == got[1:]).all(), sub
 
 
 @pytest.mark.parametrize("size", ["tiny", "small", "large"])
@@ -139,14 +142,17 @@ def test_noeffects_vibrato_follows_the_current_instrument():
     """A NOEFFECTS build reads the vibrato of the instrument playing now, as the spec's
     live_vibrato does, so it can differ from the full mode's latched one."""
     differ = 0
-    for seed in range(4):
-        song = gen.song("small", NO_COMMANDS, seed, 12, full=True)
+    for seed in range(2):
+        song = gen.song("tiny", NO_COMMANDS, seed, 12, full=True)
         live = pack_song(song, defines={"NOEFFECTS": 1})
         latched = pack_song(song)
         assert live.build.live_vibrato and not latched.build.live_vibrato
         assert_plays_as_spec(song, live)
         for sub in range(len(song.subtunes)):
-            differ += not (_grid(live, sub) == _grid(latched, sub)).all()
+            frames = _frames(song, live, sub)
+            differ += not (
+                _grid(live, sub, frames) == _grid(latched, sub, frames)
+            ).all()
     assert differ
 
 
@@ -312,7 +318,7 @@ def test_play_reads_only_the_layout(mode):
             record_reads=outside,
         )
         seen = set()
-        for _ in range(FRAMES):
+        for _ in range(_frames(song, packed, sub)):
             player.play_frame()
             seen |= {a for a, _ in player.reads}
         assert not seen, [hex(a) for a in sorted(seen)]

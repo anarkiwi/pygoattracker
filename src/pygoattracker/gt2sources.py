@@ -335,11 +335,12 @@ def _freeze(nodes) -> tuple:
     )
 
 
-def archive(name: str) -> bytes:
-    """Bytes of the pinned GoatTracker 2 release archive ``name`` (cached download)."""
+def archive(name: str, cache_dir=None) -> bytes:
+    """Bytes of the pinned GoatTracker 2 release archive ``name`` (a download cached in
+    ``cache_dir``, default pysidtracker's, and verified by SHA-256)."""
     path, sha256 = ARCHIVES[name]
     url = f"https://csdb.dk/getinternalfile.php/{path}"
-    return fetch_verified(url, sha256, name=name).read_bytes()
+    return fetch_verified(url, sha256, cache_dir=cache_dir, name=name).read_bytes()
 
 
 def _sources(data: bytes):
@@ -355,6 +356,17 @@ def _sources(data: bytes):
                 text = zf.read(name).decode("latin-1")
                 if "GoatTracker V2" in text[:400]:
                     yield name, text
+
+
+@lru_cache(maxsize=None)
+def release(name: str, cache_dir=None) -> tuple:
+    """``(tree, rewritten)`` of the playroutine ``name`` (a key of :func:`sources`,
+    ``gt2_276/player``), read from its release archive alone."""
+    archive_name, _, stem = name.partition("/")
+    for member, text in _sources(archive(archive_name + ".zip", cache_dir)):
+        if member.rsplit("/", 1)[-1][:-2] == stem:
+            return parse(text)
+    raise KeyError(f"no playroutine {name}")
 
 
 @lru_cache(maxsize=None)

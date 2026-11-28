@@ -1,22 +1,25 @@
-"""A song packed with a GoatTracker 2 playroutine assembled from its source.
+"""A song packed with the GoatTracker 2 playroutine assembled from its source.
 
-:func:`pack` lays the song's data out as :func:`~pygoattracker.songimage.song_image`
-does and assembles a release's playroutine source after it with the image's
-defines and data labels, so the spec and the 6502 run one memory image.
+:func:`pack_song` lays the song's data out as ``song_image`` does and assembles a
+release's ``player.s`` after it with the relocator defines of a mode, so the spec and
+the 6502 run one memory image. The source is fetched and verified, never shipped.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, replace
+from pathlib import Path
 
 from pysidtracker.header import write_psid
 from pysidtracker.playspec import SpecPlayer
 
-from pygoattracker import gt2spec
+from pygoattracker import gt2defines, gt2sources, gt2spec
+from pygoattracker import constants as C
 from pygoattracker.gt2asm import AssemblyError, assemble, referenced
-from pygoattracker.gt2sources import sources
 from pygoattracker.packed import Build
-from pygoattracker.songimage import BASE, song_image
+from pygoattracker.songimage import BASE, Span, song_image
+from pygoattracker.typed import TypedSong
 
 _DATA = (
     "mt_insad",
@@ -44,10 +47,13 @@ _DATA = (
     "mt_patttblhi",
 )
 CODE = 0x8000
+MONO = "gt2_276/player"
+STEREO = "gt2stereo_277/player"
+MODES = ("full", "spec")
 _ZP = 0xFC
 _ZPGHOST = 0xE0
 _JSR, _RTS = 0x20, 0x60
-# Handlers a jump-table low byte selects, and the label whose page the jump keeps.
+_CONSTANTS = ("mt_tick0jumptbl", "mt_effectjumptbl", "mt_funktempotbl")
 _DISPATCH = (
     (
         "mt_tick0_0",
@@ -58,23 +64,84 @@ _DISPATCH = (
 
 
 @dataclass(frozen=True)
+class Layout:
+    """Every table the playroutine reads and its code range ``[start, end)``.
+
+    ``spans`` holds the instrument columns, the wave, pulse, filter and speed tables,
+    the song and pattern pointer tables, the frequency tables, each orderlist and
+    pattern, and the constant tables inside the code (the jump tables)."""
+
+    code: tuple
+    spans: tuple
+
+    def of_kind(self, *kinds) -> tuple:
+        """The spans of the given ``kinds``."""
+        return tuple(s for s in self.spans if s.kind in kinds)
+
+    @property
+    def tables(self) -> tuple:
+        """The columns, tables, pointer tables, frequency tables and constants."""
+        return self.of_kind("column", "table", "pointer", "frequency", "constant")
+
+    @property
+    def orderlists(self) -> tuple:
+        """Each orderlist with its end mark and restart byte."""
+        return self.of_kind("orderlist")
+
+    @property
+    def patterns(self) -> tuple:
+        """Each packed pattern with its end mark."""
+        return self.of_kind("pattern")
+
+    def holds(self, address: int) -> bool:
+        """Whether ``address`` is in the code range or a span."""
+        return self.code[0] <= address < self.code[1] or any(
+            s.address <= address < s.address + s.length for s in self.spans
+        )
+
+
+@dataclass(frozen=True)
 class Packed:
-    """A packed song: its memory ``image`` at ``BASE`` (the playroutine at
-    :data:`CODE`), the 6502 ``init`` and
-    ``play`` (a frame's ``mt_play`` calls), the playroutine ``found``, the
-    channels its play runs and the ``entries`` (its labelled instructions)."""
+    """A packed song: its memory ``image`` at ``load`` and the 6502 ``init`` and ``play``.
+
+    ``found`` is the assembled playroutine, ``channels`` those its play runs,
+    ``entries`` its labelled instructions, ``defines`` what it was assembled with,
+    ``song`` the song as laid out (instruments in greloc's class order) and
+    ``build`` the options a :class:`~pygoattracker.player.Player` plays it with."""
 
     image: bytes
     init: int
     play: int
-    found: gt2spec.Match
+    found: object
     channels: tuple
     entries: tuple
+    defines: dict
+    layout: Layout
+    song: TypedSong
+    build: Build
+    load: int = BASE
 
-    def sid(self) -> bytes:
-        """The image as a PSID."""
+    @property
+    def code(self) -> tuple:
+        """The playroutine's ``[start, end)``."""
+        return self.layout.code
+
+    def playroutine(self) -> bytes:
+        """The playroutine's bytes."""
+        lo, hi = self.code
+        return self.image[lo - self.load : hi - self.load]
+
+    def sid(self, name: str = "", author: str = "", released: str = "") -> bytes:
+        """The image as a PSID of one song per subtune."""
         return write_psid(
-            load=BASE, init=self.init, play=self.play, image=self.image, songs=2
+            load=self.load,
+            init=self.init,
+            play=self.play,
+            image=self.image,
+            name=name,
+            author=author,
+            released=released,
+            songs=max(1, len(self.song.subtunes)),
         )
 
     def spec(self, subtune: int = 0) -> SpecPlayer:
@@ -83,7 +150,7 @@ class Packed:
         return SpecPlayer(
             gt2spec.spec(),
             self.image,
-            BASE,
+            self.load,
             self.init,
             self.play,
             subtune,
@@ -91,33 +158,116 @@ class Packed:
             entries=lambda view: {self.found["mt_play"]},
         )
 
+    def as_dict(self) -> dict:
+        """The entries, defines and layout as JSON-ready data."""
 
-def pack(song, source: str, build: Build | None = None, **defines) -> Packed:
-    """``song`` packed with playroutine ``source`` (a :func:`pygoattracker.gt2sources.sources`
-    name), ``build``'s options and the relocator ``defines`` given."""
+        def row(s: Span) -> dict:
+            out = {"name": s.name, "address": s.address, "length": s.length}
+            if s.subtune is not None:
+                out |= {"subtune": s.subtune, "channel": s.channel}
+            return out
+
+        return {
+            "load": self.load,
+            "init": self.init,
+            "play": self.play,
+            "code": list(self.code),
+            "defines": dict(self.defines),
+            "tables": [row(s) | {"kind": s.kind} for s in self.layout.tables],
+            "orderlists": [row(s) for s in self.layout.orderlists],
+            "patterns": [row(s) for s in self.layout.patterns],
+        }
+
+
+def load_playroutine(source=None, release: str | None = None, stereo: bool = False):
+    """``(name, (tree, rewritten))`` of a playroutine source.
+
+    None is the pinned release (:data:`MONO`, or :data:`STEREO`); a ``str`` names
+    another release; a path is a ``player.s`` read as ``release``; else a parsed tree.
+    """
+    default = STEREO if stereo else MONO
+    if source is None or isinstance(source, str):
+        name = source or default
+        return name, gt2sources.release(name)
+    name = f"{release}/player" if release else default
+    if isinstance(source, (os.PathLike, Path)):
+        return name, gt2sources.parse(Path(source).read_text(encoding="latin-1"))
+    return name, source
+
+
+def _defines(typed: TypedSong, mode: str, defines) -> dict:
+    """The relocator defines of ``mode`` with ``defines`` over them."""
+    if mode not in MODES:
+        raise ValueError(f"mode {mode!r} is not one of {MODES}")
+    base = {
+        "full": lambda: gt2defines.full(len(typed.subtunes)),
+        "spec": dict,
+    }[mode]()
+    return base | dict(defines or {})
+
+
+def pack_song(
+    song,
+    *,
+    mode: str = "full",
+    defines=None,
+    source=None,
+    release: str | None = None,
+    build: Build | None = None,
+    address: int = CODE,
+) -> Packed:
+    """``song`` packed with a playroutine assembled at ``address``.
+
+    ``mode`` is ``full`` (every feature's code) or ``spec`` (the spec image's);
+    ``defines`` go over it. ``source``, ``release`` and ``build`` pick the
+    playroutine and the spec's options."""
     build = build or Build()
-    img = song_image(song, build)
-    used = referenced(sources()[source][0])
-    sym = img.found.symbols | defines
+    typed = song if isinstance(song, TypedSong) else TypedSong.from_song(song)
+    given = _defines(typed, mode, defines)
+    if "NOEFFECTS" in given:
+        build = replace(build, live_vibrato=bool(given["NOEFFECTS"]))
+    img = song_image(typed, build)
+    stereo = img.found.get("NUMCHANNELS", 3) > C.MAX_CHN
+    name, tree = load_playroutine(source, release, stereo)
+    used = referenced(tree[0])
+    sym = img.found.symbols | given
     symbols = {
         k: v for k, v in sym.items() if k in used and (k.isupper() or k in _DATA)
     }
     zp = _ZPGHOST if symbols.get("ZPGHOSTREGS") else _ZP
-    if BASE + len(img.data) > CODE:
-        raise ValueError(f"song data runs past the playroutine at ${CODE:04X}")
-    symbols.update(base=CODE, zpbase=zp)
-    code, found, entries = assemble(source, sources()[source], symbols)
+    if BASE + len(img.data) > address:
+        raise ValueError(f"song data runs past the playroutine at ${address:04X}")
+    symbols.update(base=address, zpbase=zp)
+    code, found, entries, data = assemble(name, tree, symbols)
     for base, names in _DISPATCH:
         prefix = base[:-1]
         pages = {found.get(prefix + n, found[base]) >> 8 for n in names}
         if pages != {found[base] >> 8}:
-            raise AssemblyError(f"{source}: the {prefix}* handlers span pages")
+            raise AssemblyError(f"{name}: the {prefix}* handlers span pages")
     image = bytearray(img.data)
-    image += bytes(CODE - BASE - len(image)) + code
+    image += bytes(address - BASE - len(image)) + code
     play = found["mt_play"]
     if build.calls > 1:
         play = BASE + len(image)
         call = bytes((_JSR,)) + found["mt_play"].to_bytes(2, "little")
         image += call * build.calls + bytes((_RTS,))
     channels = tuple(c for c in range(symbols["NUMCHANNELS"]) if c not in build.idle)
-    return Packed(bytes(image), found["mt_init"], play, found, channels, entries)
+    constants = tuple(
+        Span(label, data[label][0], data[label][1], "constant")
+        for label in _CONSTANTS
+        if data.get(label, (0, 0))[1]
+    )
+    layout = Layout((found.start, found.end), (*img.spans, *constants))
+    defines = {k: v for k, v in symbols.items() if k.isupper()}
+    return Packed(
+        bytes(image),
+        found["mt_init"],
+        play,
+        found,
+        channels,
+        entries,
+        defines,
+        layout,
+        img.song,
+        build,
+    )

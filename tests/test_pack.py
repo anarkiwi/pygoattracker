@@ -1,0 +1,275 @@
+"""The packer: generated songs packed with the real playroutine play as the spec."""
+
+import io
+import json
+import zipfile
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from pysidtracker.header import parse_sid_header
+from pysidtracker.irqhost import TunePlayer
+from pysidtracker.oracle import EmuPlayer
+from pysidtracker.testing import TuneFetchError
+
+from pygoattracker import Player, gt2defines, gt2sources
+from pygoattracker import constants as C
+from pygoattracker import typed as T
+from pygoattracker.model import Pattern, Repeat, entry_from_byte
+from pygoattracker.pack import MONO, load_playroutine, pack_song
+from pygoattracker.packed import Build, orderlist_bytes, pattern_rows
+from pygoattracker.songimage import BASE
+from pygoattracker.typed import packed_rows, raw_rows, rows_of
+from tests import _gensongs as gen
+
+FRAMES = 240
+SWEEP = gen.sweep()
+
+
+@pytest.fixture(name="release", scope="module", autouse=True)
+def fixture_release():
+    """The pinned playroutine source, a skip while it cannot be downloaded."""
+    try:
+        return gt2sources.release(MONO)
+    except TuneFetchError as exc:
+        return pytest.skip(f"cannot download: {exc}")
+
+
+def _grid(packed, subtune):
+    return np.asarray(TunePlayer(packed.sid(), subtune).render_grid(FRAMES))
+
+
+def _spec_grid(song, packed, subtune):
+    player = Player(song, subtune=subtune, build=packed.build)
+    return np.asarray(player.render_grid(FRAMES))
+
+
+def assert_plays_as_spec(song, packed):
+    """The packed image's SID registers equal the spec's after the first frame, for
+    every subtune."""
+    for sub in range(len(song.subtunes)):
+        want, got = _spec_grid(song, packed, sub), _grid(packed, sub)
+        assert (want[1:] == got[1:FRAMES]).all(), sub
+
+
+def test_sweep_adds_one_feature_a_step():
+    """The sweep starts plain and adds one feature (with what it needs) per step."""
+    assert SWEEP[0] == () and set(SWEEP[-1]) == set(gt2defines.FEATURES)
+    for a, b in zip(SWEEP, SWEEP[1:]):
+        assert set(a) <= set(b) and len(set(b) - set(a)) <= 1
+
+
+def test_closure_rejects_unknown():
+    """A feature the tables do not know is an error."""
+    with pytest.raises(ValueError):
+        gt2defines.closure(["nosuch"])
+    assert gt2defines.closure(["setpulseptr"]) == ("pulse", "setpulseptr")
+
+
+@pytest.mark.parametrize("size", ["tiny", "small"])
+def test_6502_plays_as_the_spec(size):
+    """Every sweep song's packed 6502 equals the spec on every subtune."""
+    for k, feats in enumerate(SWEEP[:: 1 if size == "tiny" else 4]):
+        song = gen.song(size, feats, 7, k, full=True)
+        assert_plays_as_spec(song, pack_song(song))
+
+
+def test_6502_plays_as_the_spec_on_larger_songs():
+    """A medium song with every feature plays as the spec."""
+    song = gen.song("medium", SWEEP[-1], 5, 1, full=True)
+    assert_plays_as_spec(song, pack_song(song))
+
+
+def test_full_mode_is_one_playroutine():
+    """The full mode's playroutine bytes are the same for songs of any size or
+    features with the same instrument classes."""
+    codes = {
+        pack_song(gen.song(size, feats, 1, k, full=True)).playroutine()
+        for size in ("tiny", "medium")
+        for k, feats in enumerate(SWEEP[::6])
+    }
+    assert len(codes) == 1
+
+
+def _mem(packed):
+    mem = np.zeros(0x10000, np.uint8)
+    mem[packed.load : packed.load + len(packed.image)] = np.frombuffer(
+        packed.image, np.uint8
+    )
+    return mem
+
+
+def _entries(raw):
+    """Orderlist entries of packed bytes: a repeat trails the pattern it repeats."""
+    out = []
+    for b in raw:
+        e = entry_from_byte(b)
+        if isinstance(e, Repeat) and out:
+            out.insert(len(out) - 1, e)
+        else:
+            out.append(e)
+    return out
+
+
+def test_layout_holds_the_song():
+    """The bytes at each layout address read back as the song's data."""
+    song = gen.song("medium", SWEEP[-1], 2, 3, full=True)
+    packed = pack_song(song)
+    mem, lay = _mem(packed), packed.layout
+    tables = {t.name: t for t in lay.tables}
+
+    def column(name):
+        t = tables[name]
+        return mem[t.address : t.address + t.length].tolist()
+
+    ins = packed.song.instruments
+    assert column("mt_insad") == [i.attack_decay for i in ins]
+    assert column("mt_inssr") == [i.sustain_release for i in ins]
+    assert column("mt_inswaveptr") == [i.wave_ptr for i in ins]
+    for rows, enc, left, right in (
+        (song.pulsetable, T.pulse_bytes, "mt_pulsetimetbl", "mt_pulsespdtbl"),
+        (song.speedtable, T.speed_bytes, "mt_speedlefttbl", "mt_speedrighttbl"),
+    ):
+        cols = [column(left), column(right)]
+        if left == "mt_speedlefttbl":
+            assert [c[0] for c in cols] == [0, 0]
+            cols = [c[1:] for c in cols]
+        assert list(zip(*cols)) == [enc(r) for r in rows]
+    assert len(column("mt_filttimetbl")) == len(song.filtertable)
+    assert len(column("mt_wavetbl")) == len(song.wavetable)
+    assert len(column("mt_freqtbllo")) == len(C.FREQ_TABLE)
+    for o in lay.orderlists:
+        raw = mem[o.address : o.address + o.length].tolist()
+        want = song.subtunes[o.subtune].channels[o.channel]
+        assert raw == list(orderlist_bytes(want))
+        assert raw[-2] == 0xFF and raw[-1] == want.restart
+        assert _entries(raw[:-2]) == list(want.entries)
+    for k, p in enumerate(lay.patterns):
+        rows, end = pattern_rows(mem, p.address)
+        assert end == p.address + p.length
+        assert tuple(rows) == packed_rows(rows_of(Pattern(raw_rows(song.patterns[k]))))
+    pointers = {n: column(n) for n in tables if "tbl" in n and n.endswith(("lo", "hi"))}
+    assert len(pointers["mt_songtbllo"]) == len(lay.orderlists)
+    assert len(pointers["mt_patttblhi"]) == len(lay.patterns)
+    lo, hi = lay.code
+    assert packed.image[lo - BASE : hi - BASE] == packed.playroutine()
+    assert lo <= packed.init < hi and lo <= packed.play < hi
+
+
+def test_layout_lists_the_jump_tables():
+    """The playroutine's own constant tables are listed, inside the code range, and
+    hold the low bytes of the handlers they select."""
+    packed = pack_song(gen.song("tiny", (), 0, 0))
+    mem, lay = _mem(packed), packed.layout
+    const = {s.name: s for s in lay.of_kind("constant")}
+    assert {"mt_tick0jumptbl", "mt_effectjumptbl", "mt_funktempotbl"} <= set(const)
+    assert const["mt_tick0jumptbl"].length == 16
+    assert const["mt_effectjumptbl"].length == 5
+    for s in const.values():
+        assert lay.code[0] <= s.address and s.address + s.length <= lay.code[1]
+    sym = packed.found
+    start = const["mt_tick0jumptbl"].address
+    assert mem[start] == sym["mt_tick0_0"] & 0xFF
+    assert mem[start + 15] == sym["mt_tick0_f"] & 0xFF
+    assert mem[const["mt_funktempotbl"].address] == 8
+
+
+def test_play_reads_only_the_layout():
+    """Every load play makes outside the stack, I/O and zero page lies in the playroutine
+    or a layout table, orderlist or pattern; every orderlist and pattern is read."""
+    song = gen.song("small", SWEEP[-1], 4, 5, full=True)
+    packed = pack_song(song)
+    lay = packed.layout
+    ok = np.zeros(0x10000, bool)
+    ok[:0x200] = ok[0xD000:0xE000] = True
+    ok[lay.code[0] : lay.code[1]] = True
+    for s in lay.spans:
+        ok[s.address : s.address + s.length] = True
+    outside = {a for a in range(0x10000) if not ok[a]}
+    for sub in range(len(song.subtunes)):
+        player = EmuPlayer(
+            packed.image,
+            packed.load,
+            packed.init,
+            packed.play,
+            sub,
+            record_reads=outside,
+        )
+        seen = set()
+        for _ in range(FRAMES):
+            player.play_frame()
+            seen |= {a for a, _ in player.reads}
+        assert not seen, [hex(a) for a in sorted(seen)]
+
+
+def test_psid_header():
+    """The PSID declares one song per subtune and the playroutine's entries."""
+    song = gen.song("tiny", ("multisong",), 0, 0)
+    packed = pack_song(song)
+    head = parse_sid_header(packed.sid("x", "y", "z"))
+    assert head.songs == len(song.subtunes) > 1
+    assert (head.init_address, head.play_address) == (packed.init, packed.play)
+    assert (head.load_address, head.name, head.author) == (packed.load, "x", "y")
+
+
+def test_layout_is_json():
+    """The layout serialises with a table list, orderlists with their subtune and
+    channel, and patterns."""
+    packed = pack_song(gen.song("small", ("multisong",), 0, 2))
+    data = json.loads(json.dumps(packed.as_dict()))
+    assert data["code"] == list(packed.code) and data["init"] == packed.init
+    assert {t["name"] for t in data["tables"]} >= {"mt_insad", "mt_tick0jumptbl"}
+    assert all(o["channel"] in (0, 1, 2) for o in data["orderlists"])
+    assert len(data["patterns"]) == len(packed.song.patterns)
+    assert data["defines"]["NUMCHANNELS"] == 3
+
+
+def test_spec_binds_to_the_assembled_playroutine():
+    """The spec bound to the packed image plays as the 6502."""
+    song = gen.song("small", SWEEP[10], 1, 10)
+    packed = pack_song(song)
+    spec = packed.spec(0)
+    cpu = TunePlayer(packed.sid(), 0)
+    for _ in range(60):
+        spec.play_frame()
+        cpu.play_frame()
+        assert list(spec.regs) == list(cpu.regs)
+
+
+def test_calls_idle_and_stereo_playroutine():
+    """A build that calls play twice a frame has a wrapper as its play; the stereo
+    playroutine is chosen for six channels."""
+    song = gen.song("tiny", (), 0, 0)
+    packed = pack_song(song, build=Build(calls=2, idle=(1,)))
+    assert packed.play > packed.found["mt_play"] and packed.channels == (0, 2)
+    stereo = pack_song(
+        replace(
+            song,
+            subtunes=tuple(replace(s, channels=s.channels * 2) for s in song.subtunes),
+        ),
+        defines={"NOAUTHORINFO": 1},
+    )
+    assert stereo.found.name == "gt2stereo_277/player"
+
+
+def test_sources_are_named_parsed_or_read(tmp_path):
+    """A playroutine is a release name, a parsed tree or a player.s path; each
+    assembles the same playroutine."""
+    song = gen.song("tiny", (), 0, 0)
+    want = pack_song(song).playroutine()
+    assert pack_song(song, source=MONO).playroutine() == want
+    assert pack_song(song, source=gt2sources.release(MONO)).playroutine() == want
+    with zipfile.ZipFile(io.BytesIO(gt2sources.archive("gt2_276.zip"))) as z:
+        path = tmp_path / "player.s"
+        path.write_bytes(z.read("src/player.s"))
+    assert pack_song(song, source=path, release="gt2_276").playroutine() == want
+    assert load_playroutine(path)[0] == MONO
+    with pytest.raises(KeyError):
+        gt2sources.release("gt2_276/nosuch")
+
+
+def test_archive_reads_a_given_cache(tmp_path):
+    """A release archive is cached where the caller says, and verified."""
+    cache = tmp_path / "cache"
+    data = gt2sources.archive("gt2_276.zip", cache)
+    assert (cache / "gt2_276.zip").read_bytes() == data

@@ -35,7 +35,7 @@ from pygoattracker.gt2asm import AssemblyError, assemble
 from tests._gt2refs import sources
 from tests.test_gt2_inplace import MEMORY
 from tests.test_oracle_hvsc import TUNES
-from pygoattracker.pack import pack
+from pygoattracker.pack import pack_song
 from tests.conftest import pass_frames
 
 
@@ -84,7 +84,13 @@ class Gt2Build:
     def pack(self, song):
         """``song`` packed with this build (a skip while the sources are offline)."""
         sources()
-        return pack(song, self.source, self.build, **dict(self.defines))
+        return pack_song(
+            song,
+            mode="spec",
+            defines=dict(self.defines),
+            source=self.source,
+            build=self.build,
+        )
 
     def frames(self, song, subtune: int) -> int:
         """The calls of one whole pass of ``song``, to its last channel's loop."""

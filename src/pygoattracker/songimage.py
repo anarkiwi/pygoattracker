@@ -120,13 +120,29 @@ DEFINES = {
 
 
 @dataclass(frozen=True)
+class Span:
+    """``length`` bytes at ``address`` that the playroutine reads: a table of ``kind``
+    (``column``, ``table``, ``pointer``, ``frequency``, ``orderlist``, ``pattern`` or
+    ``constant``) named by its label. A speed table starts at its zero entry, the
+    byte before its label; an orderlist has its ``subtune`` and ``channel``."""
+
+    name: str
+    address: int
+    length: int
+    kind: str
+    subtune: int | None = None
+    channel: int | None = None
+
+
+@dataclass(frozen=True)
 class SongImage:
     """A packed song loading at :data:`BASE`: ``init`` takes the subtune, ``play``
     runs a frame's calls of ``entry`` (``mt_play``) until ``direct`` frames have
     played, then ``entry`` is the play; ``layout`` binds the spec, ``marks`` is
     ``{address: channel}`` of each orderlist's loop mark, ``ghost`` the first
     chip's ghost registers of a full-ghosting build and ``found`` the defines and
-    labels the layout was bound from."""
+    labels the layout was bound from; ``spans`` are the tables laid out, and
+    ``song`` the song as laid out (instruments in greloc's class order)."""
 
     data: bytes
     init: int
@@ -137,6 +153,8 @@ class SongImage:
     direct: int | None = None
     ghost: int | None = None
     found: Match | None = None
+    spans: tuple = ()
+    song: TypedSong | None = None
 
 
 class _Memory:
@@ -358,12 +376,14 @@ def _padded(data, size: int) -> bytes:
     return data + bytes(size - len(data))
 
 
-def _data(mem: _Memory, sym: dict, song: TypedSong, build: Build, freq) -> dict:
+def _data(mem: _Memory, sym: dict, song: TypedSong, build: Build, freq) -> tuple:
     """Instruments, tables and the frequency table in fixed slots, the song and
-    pattern tables, then the orderlists and patterns; the address of each
-    orderlist's loop mark, and its channel."""
+    pattern tables, then the orderlists and patterns; ``(marks, spans)``: the
+    address of each orderlist's loop mark and its channel, and every table's span."""
+    spans = []
     for name, col in zip(_INSTRUMENT, _columns(song, build)):
         sym[name] = mem.put(_padded(col, C.MAX_INSTR))
+        spans.append(Span(name, sym[name], len(song.instruments), "column"))
     tables = (
         _pairs(song.wavetable, lambda r: _wave_packed(*wave_bytes(r), WAVE_NEW)),
         _pairs(song.pulsetable, pulse_bytes),
@@ -373,25 +393,56 @@ def _data(mem: _Memory, sym: dict, song: TypedSong, build: Build, freq) -> dict:
     for (left_name, right_name), (left, right) in zip(_TABLES, tables):
         sym[left_name] = mem.put(_padded(b"\0" + left, _SLOT)) + 1
         sym[right_name] = mem.put(_padded(b"\0" + right, _SLOT)) + 1
+        zero = int(left_name == _TABLES[-1][0])
+        spans += [
+            Span(n, sym[n] - zero, len(left) + zero, "table")
+            for n in (left_name, right_name)
+        ]
     sym["mt_freqtbllo"] = mem.put(_padded((f & 0xFF for f in freq), _NOTES))
     sym["mt_freqtblhi"] = mem.put(_padded((f >> 8 & 0xFF for f in freq), _NOTES))
+    spans += [
+        Span(n, sym[n], _NOTES, "frequency") for n in ("mt_freqtbllo", "mt_freqtblhi")
+    ]
     for name in ("mt_songtbllo", "mt_songtblhi", "mt_patttbllo", "mt_patttblhi"):
         sym[name] = mem.put(bytes(_SLOT))
     orders = [o for s in song.subtunes for o in s.channels]
     order_addrs = [mem.put(orderlist_bytes(o)) for o in orders]
-    patt_addrs = []
+    patt_addrs, patt_sizes = [], []
     for p in song.patterns:
         rows = packed_rows(rows_of(Pattern(raw_rows(p))))
         if build.live_vibrato:
             rows = tuple(replace(r, command=None) for r in rows)
-        patt_addrs.append(mem.put(pattern_bytes(rows)))
+        packed = pattern_bytes(rows)
+        patt_sizes.append(len(packed))
+        patt_addrs.append(mem.put(packed))
     for name, addrs in (("mt_songtbl", order_addrs), ("mt_patttbl", patt_addrs)):
         mem.poke(sym[name + "lo"], _padded((a & 0xFF for a in addrs), _SLOT))
         mem.poke(sym[name + "hi"], _padded((a >> 8 for a in addrs), _SLOT))
-    return {
+        spans += [
+            Span(name + h, sym[name + h], len(addrs), "pointer") for h in ("lo", "hi")
+        ]
+    width = len(song.subtunes[0].channels)
+    for k, (a, o) in enumerate(zip(order_addrs, orders)):
+        size = len(orderlist_bytes(o))
+        spans.append(
+            Span(
+                f"orderlist {k // width}.{k % width}",
+                a,
+                size,
+                "orderlist",
+                k // width,
+                k % width,
+            )
+        )
+    spans += [
+        Span(f"pattern {k}", a, n, "pattern")
+        for k, (a, n) in enumerate(zip(patt_addrs, patt_sizes))
+    ]
+    marks = {
         a + len(orderlist_bytes(o)) - 2: k % len(song.subtunes[0].channels)
         for k, (a, o) in enumerate(zip(order_addrs, orders))
     }
+    return marks, tuple(spans)
 
 
 def _seed(mem: _Memory, sym: dict, state: PlayerState, voices, build: Build) -> None:
@@ -442,7 +493,7 @@ def song_image(
     _variables(mem, sym, channels)
     _dispatch(mem, sym)
     freq = C.FREQ_TABLE if freq_table is None else tuple(freq_table)[:_NOTES]
-    marks = _data(mem, sym, typed, build, freq)
+    marks, spans = _data(mem, sym, typed, build, freq)
     entry = sym["mt_play"]
     init, play = _stub(mem, sym, channels, build, state, _held(state, build, voices))
     if state is not None:
@@ -482,5 +533,15 @@ def song_image(
     direct = 2 if build.calls == 1 and play != entry else None
     ghost = sym["ghostfreqlo"] if ghost else None
     return SongImage(
-        bytes(mem.data), init, play, entry, lay, marks, direct, ghost, found
+        bytes(mem.data),
+        init,
+        play,
+        entry,
+        lay,
+        marks,
+        direct,
+        ghost,
+        found,
+        spans,
+        typed,
     )

@@ -61,10 +61,12 @@ def _operand(op: int, size: int, value: int, pc: int) -> bytes:
 
 
 def _pass(tree, symbols: dict, labels: dict, equ: dict, final: bool) -> tuple:
-    """One pass: ``(memory, end, labels defined, env, instruction addresses)``."""
+    """One pass: ``(memory, end, labels defined, env, instruction addresses,
+    data)``; ``data`` is ``{label: (address, length)}`` of the bytes a label heads."""
     env = _Env(dict(symbols) | labels, dict(equ))
     env.passed = set(symbols)
     stack, mem, pc, new, ops = [(tree, 0)], {}, 0, {}, set()
+    heads, head = {}, None
 
     def value(expr):
         have = env.value(expr)
@@ -93,24 +95,34 @@ def _pass(tree, symbols: dict, labels: dict, equ: dict, final: bool) -> tuple:
         elif kind == "L":
             new[node[1]] = env.sym[node[1]] = pc
             env.passed.add(node[1])
+            head = node[1]
+            heads[head] = [pc, 0]
         elif kind == "E":
             env.equ[node[1]] = node[2]
             env.sym.pop(node[1], None)
             env.passed.add(node[1])
+            head = None
         elif kind == "O":
             pc = value(node[1])
+            head = None
         elif kind == "B":
             emit((value(item) or 0) & 0xFF for item in node[1])
+            if head:
+                heads[head][1] += len(node[1])
         elif kind == "F":
-            emit(bytes(value(node[1])))
+            size = value(node[1])
+            emit(bytes(size))
+            if head:
+                heads[head][1] += size or 0
         else:
+            head = None
             mnem, mode, expr = node[1:]
             have = None if expr is None else value(expr)
             op, size = _encode(mnem, mode, have, final)
             arg = _operand(op, size, have, pc) if final and size else bytes(size)
             ops.add(pc)
             emit(bytes((op,)) + arg)
-    return mem, pc, new, env, ops
+    return mem, pc, new, env, ops, {k: tuple(v) for k, v in heads.items()}
 
 
 def referenced(nodes, out=None) -> set:
@@ -138,25 +150,26 @@ def _names(tree, out: set) -> None:
 
 
 def assemble(name: str, source: tuple, symbols: dict) -> tuple:
-    """``(code, match, entries)``: source ``(tree, rewritten)`` assembled with
+    """``(code, match, entries, data)``: source ``(tree, rewritten)`` assembled with
     ``symbols`` (relocator defines, ``base``, ``zpbase`` and the data labels it
-    reads); ``entries`` are the labels on instructions, in address order."""
+    reads); ``entries`` are the labels on instructions, in address order and
+    ``data`` is ``{label: (address, length)}`` of each label's data bytes."""
     tree, _ = source
     symbols = GRELOC | dict(symbols)
     labels: dict = {}
     equ: dict = {}
     for _ in range(_PASSES):
-        _, _, new, env, _ = _pass(tree, symbols, labels, equ, False)
+        _, _, new, env, _, _ = _pass(tree, symbols, labels, equ, False)
         equ = env.equ
         if new == labels:
             break
         labels = new
     else:
         raise AssemblyError(f"{name}: labels do not settle")
-    mem, end, new, env, ops = _pass(tree, symbols, labels, equ, True)
+    mem, end, new, env, ops, data = _pass(tree, symbols, labels, equ, True)
     start = symbols["base"]
     code = bytes(mem.get(a, 0) for a in range(start, end))
     equ = {k: env.value(v) for k, v in env.equ.items()}
     found = {k: v for k, v in equ.items() if v is not None} | env.sym
     entries = tuple(sorted(ops.intersection(new.values())))
-    return code, Match(name, start, end, found, {}, frozenset(new)), entries
+    return code, Match(name, start, end, found, {}, frozenset(new)), entries, data

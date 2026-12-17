@@ -14,8 +14,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 import numpy as np
-from jennings.coverage.listing import Listing
-from jennings.coverage.smc import analyze
+from awhbitahl.coverage.listing import descended
 from pysidtracker import SidImage
 from pysidtracker.testing import song_frames, whole_song
 
@@ -37,6 +36,13 @@ from tests.test_gt2_inplace import MEMORY
 from tests.test_oracle_hvsc import TUNES
 from pygoattracker.pack import pack_song
 from tests.conftest import pass_frames
+
+
+def _reached(view: bytes, jumps) -> tuple:
+    """``jumps`` and every instruction start descent reaches from them in ``view``,
+    computed transfers resolved."""
+    lst = descended(np.frombuffer(view, np.uint8), jumps, resolve=True)
+    return tuple(sorted({*jumps, *lst.insns}))
 
 
 @dataclass(frozen=True)
@@ -154,7 +160,7 @@ class Gt1Packed:
 class Gt1Build:
     """A GoatTracker V1.x playroutine ``name`` playing proof set ``songs``; its
     code is entered at the jump table and every target its self-modified jumps
-    take on the proof songs (:func:`jennings.coverage.smc.analyze`)."""
+    take on the proof songs (dejennings' resolution of computed transfers)."""
 
     name: str
     player: str
@@ -192,10 +198,7 @@ class Gt1Build:
     def _entries(self) -> tuple:
         head = self._image.header
         jumps = (head.init_address, head.play_address)
-        mem = np.frombuffer(self.view(), np.uint8)
-        smc = analyze(mem, jumps)
-        targets = {t for c in smc.unresolved_transfers.values() for t in c}
-        return tuple(sorted({*jumps, *smc.starts, *targets}))
+        return _reached(self.view(), jumps)
 
     def entries(self) -> tuple:
         """The jump table and the statically reached instructions."""
@@ -319,7 +322,7 @@ def _source_labels(player: str, address: int) -> dict:
 def _opcodes(build) -> tuple:
     """``(addresses, opcodes)`` of ``build``'s instructions in its span."""
     view = np.frombuffer(build.view(), np.uint8)
-    lines = Listing.disassemble(view, build.entries()).lines[:, 1]
+    lines = descended(view, build.entries()).lines()[:, 1]
     start, end = build.span()
     addrs = np.sort(lines[(lines >= start) & (lines < end)])
     return addrs.tolist(), view[addrs].tobytes()
@@ -468,10 +471,8 @@ class TuneBuild:
         start = found.address
         head = SidImage.from_bytes(data).header
         jumps = (head.init_address, head.play_address)
-        smc = analyze(np.frombuffer(self.view(), np.uint8), jumps)
-        targets = {t for c in smc.unresolved_transfers.values() for t in c}
         span = (start, start + found.ref.code_end)
-        return span, tuple(sorted({*jumps, *smc.starts, *targets}))
+        return span, _reached(self.view(), jumps)
 
     def span(self) -> tuple:
         """The playroutine's ``[start, end)``."""

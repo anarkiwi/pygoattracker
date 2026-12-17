@@ -7,11 +7,12 @@ assembler does (passes until labels settle, zero page for operands known below
 
 from __future__ import annotations
 
-from jennings.opcodes import OPCODES
+from cloudchaymber.isa import OPCODES
+from dejennings.decode import CANONICAL
 
 from pygoattracker.gt2match import Match, _Env
 
-_ENCODE = {v: op for op, v in sorted(OPCODES.items(), reverse=True)}
+_ENCODE = {OPCODES[op]: op for op in CANONICAL}
 _FORMS = {"mem": ("zp", "abs"), "memx": ("zpx", "absx"), "memy": ("zpy", "absy")}
 _ZP = frozenset(("zp", "zpx", "zpy"))
 _PASSES = 8

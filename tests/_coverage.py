@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 from awhbitahl.coverage.listing import descended
+from cloudchaymber.vsa.smc import analyze
 from pysidtracker import SidImage
 from pysidtracker.testing import song_frames, whole_song
 
@@ -39,10 +40,11 @@ from tests.conftest import pass_frames
 
 
 def _reached(view: bytes, jumps) -> tuple:
-    """``jumps`` and every instruction start descent reaches from them in ``view``,
-    computed transfers resolved."""
-    lst = descended(np.frombuffer(view, np.uint8), jumps, resolve=True)
-    return tuple(sorted({*jumps, *lst.insns}))
+    """``jumps``, the instruction starts cloudchaymber's self-modification analysis
+    reaches from them in ``view`` and its unresolved transfers' targets."""
+    smc = analyze(np.frombuffer(view, np.uint8), jumps)
+    targets = {t for c in smc.unresolved_transfers.values() for t in c}
+    return tuple(sorted({*jumps, *smc.starts, *targets}))
 
 
 @dataclass(frozen=True)
@@ -160,7 +162,7 @@ class Gt1Packed:
 class Gt1Build:
     """A GoatTracker V1.x playroutine ``name`` playing proof set ``songs``; its
     code is entered at the jump table and every target its self-modified jumps
-    take on the proof songs (dejennings' resolution of computed transfers)."""
+    take on the proof songs (:func:`cloudchaymber.vsa.smc.analyze`)."""
 
     name: str
     player: str

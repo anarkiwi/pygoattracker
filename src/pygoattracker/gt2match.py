@@ -10,7 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 
-from jennings.opcodes import OPCODES
+from dejennings import decode
+from dejennings.decode import as_image
 
 from pygoattracker.gt2sources import sources
 
@@ -225,8 +226,9 @@ def _symbol(tree):
     return None
 
 
-def _step(node, mem, pos: int, env: _Env, data: list, rewritten: dict):
-    """Match one non-conditional node at ``pos``: the position after it, else None."""
+def _step(node, mem, image, pos: int, env: _Env, data: list, rewritten: dict):
+    """Match one non-conditional node at ``pos`` (``image``: ``mem`` as a 64 KiB
+    image): the position after it, else None."""
     kind = node[0]
     if kind == "L":
         name = node[1]
@@ -253,7 +255,7 @@ def _step(node, mem, pos: int, env: _Env, data: list, rewritten: dict):
     mnem, mode, tree = node[1], node[2], node[3]
     if pos >= len(mem):
         return None
-    name, have = OPCODES.get(mem[pos], ("", ""))
+    name, have, _ = decode(image, pos).shape()
     if name != mnem or have not in _MODES.get(mode, (mode,)):
         return None
     if have in ("impl", "acc"):
@@ -298,6 +300,7 @@ def match_tree(
     tree, rewritten = source
     env = _Env()
     env.slips = 0 if slips else None
+    image = as_image(mem)
     stack = [(start, env, [], ((tree, 0),))]
     while stack:
         pos, env, data, cont = stack.pop()
@@ -309,7 +312,7 @@ def match_tree(
             node = nodes[i]
             cont = (*cont[:-1], (nodes, i + 1))
             if node[0] != "?":
-                at, pos = pos, _step(node, mem, pos, env, data, rewritten)
+                at, pos = pos, _step(node, mem, image, pos, env, data, rewritten)
                 if pos is None and furthest is not None:
                     if not furthest or at > furthest[0][0]:
                         furthest[:] = [(at, node)]

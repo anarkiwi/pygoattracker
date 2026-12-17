@@ -13,7 +13,8 @@ from typing import NamedTuple
 from lark import Transformer, v_args
 from pysidtracker import REACH, ByteGrammar, Parsed, find_code_all
 from pysidtracker.codescan import jump_table, play_entries
-from pysidtracker.mos6502 import OP_JMP, OP_JSR, RETURN_OPS, disasm_len
+from cloudchaymber.flow.graph import LEN
+from pysidtracker.mos6502 import OP_JMP, OP_JSR, RETURN_OPS
 from pysidtracker.facets import Entry, Variant, inferred
 
 from pygoattracker import constants as C
@@ -313,7 +314,7 @@ def play_entry(image, code: PlayerCode) -> frozenset:
         return entries
     mem, pc = image.mem, out[0]
     while pc < len(mem) - 2 and mem[pc] not in (OP_JSR, OP_JMP, *RETURN_OPS):
-        pc += disasm_len(mem[pc])
+        pc += int(LEN[mem[pc]])
     target = mem[pc + 1] | mem[pc + 2] << 8
     if mem[pc] in (OP_JSR, OP_JMP) and code.start + _TABLE <= target < code.end:
         return frozenset({target})

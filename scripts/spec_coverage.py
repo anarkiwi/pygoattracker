@@ -1,6 +1,6 @@
 """6502 branch coverage of each playroutine build over songs, and its gaps.
 
-Each song plays whole on the spec and on the build's 6502 (a jennings
+Each song plays whole on the spec and on the build's 6502 (an awhbitahl
 ``CoverageMPU``); the gaps are the player's instructions never run and its branch
 directions never taken or never fallen through.
 """
@@ -16,12 +16,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from unittest import mock
 
+import dejennings
 import numpy as np
-from jennings.coverage import EXEC, FALLTHRU, TAKEN, CoverageMap, CoverageMPU
-from jennings.coverage.listing import Listing
-from jennings import memory as jennings_memory
-from jennings.devices import mpu6502
-from jennings.isa import is_branch
+from awhbitahl.coverage import EXEC, FALLTHRU, TAKEN, CoverageMap, CoverageMPU
+from awhbitahl.coverage.listing import descended
+from cloudchaymber import vm as cloudchaymber_vm
+from cloudchaymber.isa import is_branch
+from pysidtracker import emu
 from tqdm import tqdm
 from vagrant_moses import machine as vagrant_machine
 
@@ -35,8 +36,8 @@ _BRANCH = np.array([is_branch(op) for op in range(256)], bool)
 
 @contextmanager
 def recording(cov: CoverageMap):
-    """Every MPU built inside records its execution into ``cov``; the coverage
-    engine is Python, so the native cores are off."""
+    """Every P-Code MPU built inside records its execution into ``cov``; the
+    coverage engine is Python, so the native cores are off."""
 
     class Recording(CoverageMPU):  # pylint: disable=too-few-public-methods
         """A ``CoverageMPU`` sharing ``cov``."""
@@ -46,8 +47,8 @@ def recording(cov: CoverageMap):
             self.cov = cov
 
     with (
-        mock.patch.object(mpu6502, "MPU", Recording),
-        mock.patch.object(jennings_memory, "NATIVE", False),
+        mock.patch.object(cloudchaymber_vm, "PcodeMPU", Recording),
+        mock.patch.object(emu, "NATIVE", False),
         mock.patch.object(vagrant_machine, "NATIVE", False),
     ):
         yield
@@ -91,7 +92,7 @@ def gaps(view: bytes, cov: CoverageMap, span: tuple, entries) -> Gaps:
     recursive descent from ``entries`` and every instruction ``cov`` ran."""
     start, end = span
     mem = np.frombuffer(bytes(view), np.uint8)
-    addrs = Listing.disassemble(mem, entries, cov).lines[:, 1]
+    addrs = descended(mem, entries, cov).lines()[:, 1]
     addrs = addrs[(addrs >= start) & (addrs < end)]
     flags = cov.flags[addrs]
     branch = _BRANCH[mem[addrs]]
@@ -131,12 +132,12 @@ def listing_lines(
     """The disassembly line of each address in ``addrs`` (and the ``context``
     lines before it), after the nearest ``labels`` (``{address: name}``) entry
     at or before it."""
-    listing = Listing.disassemble(np.frombuffer(bytes(view), np.uint8), entries, cov)
-    text = listing.source.splitlines()
+    listing = descended(np.frombuffer(bytes(view), np.uint8), entries, cov)
+    text = dejennings.text(listing).splitlines()
     marks = sorted(labels)
     out = []
     for a in addrs:
-        line = listing.line(a)
+        line = listing.line_of(a)
         before = [f"{'':49}{t}" for t in text[max(line - 1 - context, 0) : line - 1]]
         out.append(
             "\n".join([*before, f"{where(a, labels, marks):28} {text[line - 1]}"])

@@ -18,7 +18,7 @@ import numpy as np
 
 from pysidtracker import REACH, BaseSidParser, SidHeader, SidImage, run_init
 from pysidtracker.image import load_prefix, require_ram
-from pysidtracker.mos6502 import disasm_len
+from cloudchaymber.flow.graph import LEN
 
 from pygoattracker._gt1_builds import PLAYERS
 from pygoattracker.errors import SidParseError, SngParseError, SngValidationError
@@ -196,7 +196,7 @@ def _walk(code: bytes, author):
             params.append(pos)
             pos += 2
             continue
-        size = disasm_len(op)
+        size = int(LEN[op])
         if size == 3 and code[pos + 2] != _SID_PAGE:
             relocs.append(pos + 1)
         pos += size
@@ -209,7 +209,7 @@ def _instructions(code: bytes, author, end: int):
         if author and pos == author[0]:
             pos = author[1]
         op = code[pos]
-        size = 2 if op == _PARAM_OP else disasm_len(op)
+        size = 2 if op == _PARAM_OP else int(LEN[op])
         yield pos, op, size
         pos += size
 

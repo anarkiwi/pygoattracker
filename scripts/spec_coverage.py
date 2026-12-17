@@ -20,9 +20,9 @@ import dejennings
 import numpy as np
 from awhbitahl.coverage import EXEC, FALLTHRU, TAKEN, CoverageMap, CoverageMPU
 from awhbitahl.coverage.listing import descended
+from cloudchaymber import vm as cloudchaymber_vm
 from cloudchaymber.isa import is_branch
-from jennings import memory as jennings_memory
-from jennings.devices import mpu6502
+from pysidtracker import emu
 from tqdm import tqdm
 from vagrant_moses import machine as vagrant_machine
 
@@ -36,8 +36,8 @@ _BRANCH = np.array([is_branch(op) for op in range(256)], bool)
 
 @contextmanager
 def recording(cov: CoverageMap):
-    """Every MPU built inside records its execution into ``cov``; the coverage
-    engine is Python, so the native cores are off."""
+    """Every P-Code MPU built inside records its execution into ``cov``; the
+    coverage engine is Python, so the native cores are off."""
 
     class Recording(CoverageMPU):  # pylint: disable=too-few-public-methods
         """A ``CoverageMPU`` sharing ``cov``."""
@@ -47,8 +47,8 @@ def recording(cov: CoverageMap):
             self.cov = cov
 
     with (
-        mock.patch.object(mpu6502, "MPU", Recording),
-        mock.patch.object(jennings_memory, "NATIVE", False),
+        mock.patch.object(cloudchaymber_vm, "PcodeMPU", Recording),
+        mock.patch.object(emu, "NATIVE", False),
         mock.patch.object(vagrant_machine, "NATIVE", False),
     ):
         yield

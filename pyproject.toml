@@ -22,12 +22,12 @@ dependencies = [
     "cloudchaymber>=0.13.0",
     "dejennings>=0.1.1",
     "lark>=1.2",
-    "pysidtracker>=0.62.0",
+    "pysidtracker>=0.68.0",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pysidtracker[survey]>=0.62.0",
+    "pysidtracker[survey]>=0.68.0",
     "jennings>=0.39.0",
     # The run coverage of the spec coverage proofs (scripts/spec_coverage.py).
     "awhbitahl>=0.7.1",

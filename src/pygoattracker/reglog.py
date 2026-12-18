@@ -18,8 +18,8 @@ from pysidtracker.reglog import (
     register_writes_from_player,
     write_reglog,
 )
+from vagrant_moses.memmap import PAL
 
-from pygoattracker import constants
 from pygoattracker.errors import GoatTrackerError
 from pygoattracker.model import Song
 from pygoattracker.player import Player
@@ -55,7 +55,7 @@ def iter_register_writes(
     subtune: int = 0,
     max_frames: int | None = None,
     until_loop: bool = False,
-    cycles_per_frame: int = constants.PAL_CYCLES_PER_FRAME,
+    cycles_per_frame: int = PAL.cycles_per_frame,
     write_spacing: int = DEFAULT_WRITE_SPACING,
     **player_options,
 ) -> Iterator[RegWrite]:

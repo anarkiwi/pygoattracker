@@ -9,6 +9,8 @@ header line.
 import io
 
 import pytest
+from vagrant_moses.memmap import PAL
+from vagrant_moses.sidorder import REGS
 
 from pygoattracker import constants
 from pygoattracker.errors import GoatTrackerError
@@ -24,12 +26,12 @@ def test_baseline_then_frames(song):
     writes = list(iter_register_writes(song, max_frames=2))
     # The post-init register file is emitted at clock 0, one register every 16
     # cycles, with master volume ($D418) seeded to $0F.
-    baseline = writes[: constants.SID_REGISTERS]
-    assert [w.reg for w in baseline] == list(range(constants.SID_REGISTERS))
+    baseline = writes[:REGS]
+    assert [w.reg for w in baseline] == list(range(REGS))
     assert [w.clock for w in baseline] == [16 * n for n in range(25)]
     assert baseline[constants.MODE_VOL_REG].val == 0x0F
     # The first played frame's writes start one PAL frame later.
-    assert writes[constants.SID_REGISTERS].clock == constants.PAL_CYCLES_PER_FRAME
+    assert writes[REGS].clock == PAL.cycles_per_frame
 
 
 def test_clock_options(song):
@@ -37,7 +39,7 @@ def test_clock_options(song):
         iter_register_writes(song, max_frames=2, cycles_per_frame=1000, write_spacing=2)
     )
     assert writes[1].clock == 2
-    assert writes[constants.SID_REGISTERS].clock == 1000
+    assert writes[REGS].clock == 1000
 
 
 def test_bad_spacing(song):
@@ -48,7 +50,7 @@ def test_bad_spacing(song):
 def test_until_loop_is_finite(song):
     writes = list(iter_register_writes(song, until_loop=True))
     assert writes
-    assert writes[-1].clock < 48 * constants.PAL_CYCLES_PER_FRAME
+    assert writes[-1].clock < 48 * PAL.cycles_per_frame
 
 
 def test_write_read_round_trip(song, tmp_path):

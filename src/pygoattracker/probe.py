@@ -14,6 +14,7 @@ from pysidtracker.image import SidImage
 from pysidtracker.oracle import boot_flat
 from pysidtracker.wrap import BOOT_CYCLES, idle_init
 from vagrant_moses import memmap as mm
+from vagrant_moses.sidorder import REGS
 
 from pygoattracker import constants as C
 from pygoattracker.packed import NONE, PlayerBuild, PlayerState, columns, pattern_bytes
@@ -30,7 +31,7 @@ from pygoattracker.typed import (
     Vibrato,
 )
 
-_SID = range(mm.SID_BASE, mm.SID_BASE + C.SID_REGISTERS)
+_SID = range(mm.SID_BASE, mm.SID_BASE + REGS)
 _IO = range(mm.SID_BASE, mm.SID_BASE + 0x400)
 _AD, _SR, _CTRL, _PLO, _PHI = 5, 6, 4, 2, 3
 _VOICE_AD = [_AD + v * C.VOICE_REG_SIZE for v in range(C.MAX_CHN)]
@@ -250,11 +251,11 @@ class Bench:
         a nibble), so a player writing a mirror or a second chip is read there;
         ``calls`` gets each call's :class:`~pysidtracker.emu.SidWriteLog` writes."""
         subject, mpu, mem, play = self.boot(buf)
-        regs = np.zeros((len(_IO) // 0x20, C.SID_REGISTERS), np.int32)
+        regs = np.zeros((len(_IO) // 0x20, REGS), np.int32)
         regs[:] = subject[_SID.start : _SID.stop]
 
         def sid(addr, value):
-            if addr & 0x1F < C.SID_REGISTERS:
+            if addr & 0x1F < REGS:
                 regs[(addr - _IO.start) >> 5, addr & 0x1F] = value
 
         mem.subscribe_to_write(_IO, sid)
@@ -306,7 +307,7 @@ def _voice1(rows, hit):
     """The ``(chip, voice)`` ``hit`` of each row, its voice's registers swapped with
     voice 1's."""
     chip, voice = hit
-    cols = list(range(C.SID_REGISTERS))
+    cols = list(range(REGS))
     lo = voice * C.VOICE_REG_SIZE
     cols[: C.VOICE_REG_SIZE], cols[lo : lo + C.VOICE_REG_SIZE] = (
         cols[lo : lo + C.VOICE_REG_SIZE],
@@ -622,7 +623,7 @@ def _ghost(bench):
         pass
     call = log[-1]
     regs = [w[0] for w in call]
-    order = list(range(C.SID_REGISTERS))
+    order = list(range(REGS))
     base = {w[1] - w[0] for w in call if w[1] is not None}
     if regs not in (order, order[::-1]) or len(base) != 1:
         return None, None
@@ -985,7 +986,7 @@ def state(bench: Bench, build: PlayerBuild) -> PlayerState | None:
         )
     buf = bench.plant([(Row(bench.pitches(1)[0], 1), _REST)], {1: {}}, {"wave": _WAVE})
     subject, mpu, mem, play = bench.boot(buf)
-    regs = tuple(subject[g : g + C.SID_REGISTERS])
+    regs = tuple(subject[g : g + REGS])
     for _ in range(2):
         call_play(mpu, mem, play, _CYCLES, ProbeMiss)
     mode = subject[g + _MODEVOL]

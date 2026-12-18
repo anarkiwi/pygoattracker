@@ -8,7 +8,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from pysidtracker.fixtures import CsdbFetchError, load_manifest
-from pysidtracker.header import parse_sid_header
+from pypsid import parse_sid_header
 from pysidtracker.irqhost import TunePlayer
 from pysidtracker.oracle import EmuPlayer
 from pysidtracker.testing import TuneFetchError, whole_song

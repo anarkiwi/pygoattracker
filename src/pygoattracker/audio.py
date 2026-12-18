@@ -28,8 +28,8 @@ from pysidtracker.audio import (
     write_wav,
 )
 from pysidtracker.audio import render_samples as _render_samples
+from vagrant_moses.memmap import PAL
 
-from pygoattracker import constants
 from pygoattracker.errors import GoatTrackerError
 from pygoattracker.model import Song
 from pygoattracker.player import iter_frames
@@ -45,8 +45,8 @@ def render_samples(
     model: str = "8580",
     sampling_frequency: float | None = None,
     device=None,
-    cycles_per_frame: int = constants.PAL_CYCLES_PER_FRAME,
-    clock_frequency: float = constants.PAL_CLOCK_HZ,
+    cycles_per_frame: int = PAL.cycles_per_frame,
+    clock_frequency: float = PAL.clock_hz,
     **player_options,
 ):
     """Render ``song`` on an emulated SID.

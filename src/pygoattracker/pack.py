@@ -11,7 +11,7 @@ import os
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from pysidtracker.header import write_psid
+from pypsid import write_psid
 from pysidtracker.playspec import SpecPlayer
 
 from pygoattracker import gt2defines, gt2sources, gt2spec

@@ -19,7 +19,7 @@ from unittest import mock
 import dejennings
 import numpy as np
 from awhbitahl.coverage import EXEC, FALLTHRU, TAKEN, CoverageMap, CoverageMPU
-from awhbitahl.coverage.listing import descended
+from jennings_handler.listing import descended
 from cloudchaymber import vm as cloudchaymber_vm
 from cloudchaymber.isa import is_branch
 from pysidtracker import emu

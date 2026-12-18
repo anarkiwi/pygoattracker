@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 from pysidtracker import SidImage
-from pysidtracker.header import write_psid
+from pypsid import write_psid
 from pysidtracker.testing import resolve_tune
 
 from pygoattracker import probe, sid

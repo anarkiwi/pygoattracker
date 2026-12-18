@@ -27,7 +27,8 @@ import io
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pysidtracker import ByteCursor, check, decode_cstr, read_bytes
+from pypsid import decode_cstr
+from pysidtracker import ByteCursor, check, read_bytes
 
 from pygoattracker.errors import NinjaParseError, NinjaValidationError
 from pygoattracker.model import Orderlist, PlayPattern, Subtune, Table, Transpose

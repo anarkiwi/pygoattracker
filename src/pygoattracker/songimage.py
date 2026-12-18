@@ -8,6 +8,8 @@ the defines a :class:`~pygoattracker.packed.Build` and a ``PlayerState`` state.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from vagrant_moses.memmap import SID_BASE
+from vagrant_moses.sidorder import REGS
 
 from pygoattracker import constants as C
 from pygoattracker.errors import GoatTrackerError
@@ -115,7 +117,7 @@ DEFINES = {
     "NODIRECTWAVE": 1,
     "NUMSONGS": 2,
     "FIRSTNOTE": 0,
-    "SIDBASE": C.SID_BASE,
+    "SIDBASE": SID_BASE,
 }
 
 
@@ -263,7 +265,7 @@ def _writes(regs) -> tuple:
     return tuple(
         op
         for reg, value in regs
-        for op in ((_LDA, value & 0xFF), (_STA, C.SID_BASE + reg))
+        for op in ((_LDA, value & 0xFF), (_STA, SID_BASE + reg))
     )
 
 
@@ -283,7 +285,7 @@ def _held(state, build: Build, voices) -> tuple:
     pulse each played channel writes from its variables (zero with no ``state``)."""
     if state is not None and state.ghost:
         return ()
-    regs = state.registers if state else (0,) * C.SID_REGISTERS
+    regs = state.registers if state else (0,) * REGS
     touched = {reg for reg, _ in build.init_regs}
     out = []
     for c, off in enumerate(voices):
@@ -351,7 +353,7 @@ def _variables(mem: _Memory, sym: dict, channels: int) -> None:
         if k == 2:
             for c in range(channels):
                 mem.poke(start + 7 * c, (c, 0, 0, 0, 0, 1, 0xFE))
-    start = mem.put(bytes(C.SID_REGISTERS))
+    start = mem.put(bytes(REGS))
     sym.update(("ghost" + name, start + j) for j, name in enumerate(_GHOST))
 
 
@@ -523,7 +525,7 @@ def song_image(
         NOWAVECMD=int(not wavecmd),
     )
     if channels > C.MAX_CHN:
-        sym["SID2BASE"] = C.SID_BASE + 0x20
+        sym["SID2BASE"] = SID_BASE + 0x20
     name = "gt2stereo_277/player" if channels > C.MAX_CHN else "gt2_276/player"
     passed = {"mt_effectnum"} if wavecmd else set()
     found = Match(name, BASE, BASE + len(mem.data), sym, {}, frozenset(passed))

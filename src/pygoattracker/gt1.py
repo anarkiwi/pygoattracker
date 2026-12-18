@@ -16,7 +16,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from pysidtracker import REACH, BaseSidParser, SidHeader, SidImage, run_init
+from pypsid import SidHeader
+from pysidtracker import REACH, BaseSidParser, SidImage, run_init
 from pysidtracker.image import load_prefix, require_ram
 from cloudchaymber.flow.graph import LEN
 

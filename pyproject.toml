@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pygoattracker"
-version = "0.13.0"
+version = "0.14.0"
 description = "Pure-Python reader, writer, and player for GoatTracker 2 (.SNG) songs"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -19,18 +19,21 @@ classifiers = [
     "Topic :: Multimedia :: Sound/Audio",
 ]
 dependencies = [
-    "cloudchaymber>=0.13.0",
-    "dejennings>=0.1.1",
+    "cloudchaymber>=0.14.0",
+    "dejennings>=0.1.3",
     "lark>=1.2",
-    "pysidtracker>=0.68.0",
+    "pypsid>=0.1.1",
+    "pysidtracker>=0.69.0",
+    "vagrant-moses>=0.34.0",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pysidtracker[survey]>=0.68.0",
-    "jennings>=0.39.0",
+    "pysidtracker[survey]>=0.69.0",
+    "jennings>=0.40.0",
     # The run coverage of the spec coverage proofs (scripts/spec_coverage.py).
-    "awhbitahl>=0.7.1",
+    "awhbitahl>=0.7.5",
+    "jennings-handler>=0.1.1",
     "black>=24",
     "pylint>=3",
     "numpy>=1.23",

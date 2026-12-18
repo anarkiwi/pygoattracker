@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pysidtracker import render_player_wav, run_cli, seconds_to_frames
 from pysidtracker.cli import add_grammar_command
+from vagrant_moses.memmap import PAL
 
 from pygoattracker import audio, constants, convert, ninja, reglog
 from pygoattracker.errors import GoatTrackerError
@@ -58,13 +59,11 @@ def _info(args) -> None:
 
 def _reglog(args) -> None:
     song = read_sng(args.song)
-    frames = seconds_to_frames(
-        args.seconds, constants.PAL_CYCLES_PER_FRAME, constants.PAL_CLOCK_HZ
-    )
+    frames = seconds_to_frames(args.seconds, PAL.cycles_per_frame, PAL.clock_hz)
     if isinstance(song, Gt1Song):
         player = Gt1Player(song, subtune=args.subtune)
         writes = reglog.register_writes_from_player(
-            player, frames, constants.PAL_CYCLES_PER_FRAME
+            player, frames, PAL.cycles_per_frame
         )
     else:
         writes = reglog.iter_register_writes(

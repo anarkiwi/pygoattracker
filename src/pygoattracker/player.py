@@ -13,6 +13,8 @@ from functools import lru_cache
 from pysidtracker.playspec import SpecPlayer
 from pysidtracker.playspec.lower import elaborate
 from pysidtracker.playspec.pyexec import compile_program
+from vagrant_moses.memmap import SID_BASE
+from vagrant_moses.sidorder import REGS
 
 from pygoattracker import constants as C
 from pygoattracker import gt2spec
@@ -22,7 +24,7 @@ from pygoattracker.songimage import BASE, song_image
 from pygoattracker.typed import TypedSong
 
 _CHIP = 0x20
-_FILTER = range(C.FC_LO_REG, C.SID_REGISTERS)
+_FILTER = range(C.FC_LO_REG, REGS)
 
 
 class _Reads:
@@ -74,15 +76,13 @@ def _routes(build: Build, channels: int) -> dict:
     for c, off in enumerate(voices):
         for reg in range(C.VOICE_REG_SIZE):
             mask = overlay[c] if reg == C.CONTROL_REG and overlay[c] else (0xFF, 0)
-            to = None if off is None else (C.SID_BASE + off + reg, *mask)
-            out[C.SID_BASE + _home(c) + reg] = to
+            to = None if off is None else (SID_BASE + off + reg, *mask)
+            out[SID_BASE + _home(c) + reg] = to
     for group in range(0, channels, C.MAX_CHN):
         offs = [off for off in voices[group : group + C.MAX_CHN] if off is not None]
         for reg in _FILTER:
-            to = (
-                (C.SID_BASE + offs[0] // _CHIP * _CHIP + reg, 0xFF, 0) if offs else None
-            )
-            out[C.SID_BASE + _home(group) + reg] = to
+            to = (SID_BASE + offs[0] // _CHIP * _CHIP + reg, 0xFF, 0) if offs else None
+            out[SID_BASE + _home(group) + reg] = to
     return out
 
 
@@ -162,7 +162,7 @@ class Player(SpecPlayer):
     def mute(self, channel: int, muted: bool = True) -> None:
         """Mute or unmute a voice: a muted one's control byte is $08 and its
         frequency and pulse are left as they are."""
-        home = C.SID_BASE + _home(channel)
+        home = SID_BASE + _home(channel)
         for reg in range(C.CONTROL_REG + 1):
             if muted:
                 self._muted[home + reg] = reg == C.CONTROL_REG
@@ -197,10 +197,10 @@ class Player(SpecPlayer):
         self._frame()
         lay = self.image.layout
         if sink is not None:
-            base = C.SID_BASE if self.image.ghost is None else self.image.ghost
-            return {sink: self._mem[base : base + C.SID_REGISTERS]}
-        bases = [C.SID_BASE + chip * _CHIP for chip in range(1 + lay["stereo"])]
-        return {b: self._mem[b : b + C.SID_REGISTERS] for b in bases}
+            base = SID_BASE if self.image.ghost is None else self.image.ghost
+            return {sink: self._mem[base : base + REGS]}
+        bases = [SID_BASE + chip * _CHIP for chip in range(1 + lay["stereo"])]
+        return {b: self._mem[b : b + REGS] for b in bases}
 
 
 def iter_frames(

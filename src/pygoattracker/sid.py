@@ -24,23 +24,25 @@ running the init routine in a 6502 emulator (:mod:`jennings`).
 import struct
 from dataclasses import dataclass, field, replace
 
+from pypsid import SidFormatError, SidHeader
+from pypsid import parse_sid_header as _parse_sid_header
 from pysidtracker import (
     BaseSidParser,
     CodePattern,
     SidError,
-    SidHeader,
     SidImage,
     detect_playroutine,
     find_code_first,
     read_bytes,
     trace_init,
 )
-from pysidtracker import parse_sid_header as _parse_sid_header
 from pysidtracker.image import load_prefix
 from pysidtracker.emu import SidWriteLog
 from pysidtracker.wrap import Wrap, Wrapped, count_entries, measure_wrap
 from pysidtracker.wrap import boot as boot_wrap
 from pysidtracker.poweron import power_on_ram
+from vagrant_moses.memmap import SID_BASE
+from vagrant_moses.sidorder import REGS
 
 from pygoattracker import constants
 from pygoattracker.errors import SidParseError
@@ -168,7 +170,7 @@ class DecompiledSid:
 def _as_sid_parse_error(parse, raw: bytes):
     try:
         return parse(bytes(raw))
-    except SidError as exc:
+    except (SidError, SidFormatError) as exc:
         raise SidParseError(str(exc)) from exc
 
 
@@ -441,12 +443,12 @@ def decompile_sid(src, subtune=0, load_address=None) -> DecompiledSid:
 def init_regs(image, subtune=0) -> tuple:
     """``(reg, value)``: the SID registers the tune's init routine leaves set."""
     writes = trace_init(image, subtune=subtune).sid_writes
-    base = constants.SID_BASE
+    base = SID_BASE
     return tuple(
         sorted(
             (addr - base, value)
             for addr, value in writes.items()
-            if base <= addr < base + constants.SID_REGISTERS
+            if base <= addr < base + REGS
         )
     )
 
@@ -462,7 +464,7 @@ def _chips(raw) -> set:
     for since, pos in _EXTRA_SIDS:
         addr = 0xD000 | raw[pos] << 4 if len(raw) > pos else 0
         if version >= since and 0xD420 <= addr < 0xD800:
-            chips.add((addr - constants.SID_BASE) // 0x20)
+            chips.add((addr - SID_BASE) // 0x20)
     return chips
 
 

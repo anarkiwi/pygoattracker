@@ -14,7 +14,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 import numpy as np
-from awhbitahl.coverage.listing import descended
+from jennings_handler.listing import descended
 from cloudchaymber.vsa.smc import analyze
 from pysidtracker import SidImage
 from pysidtracker.testing import song_frames, whole_song

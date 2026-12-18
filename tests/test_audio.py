@@ -4,6 +4,7 @@ import wave
 
 import numpy as np
 import pytest
+from vagrant_moses.memmap import PAL
 
 from pygoattracker import audio
 from pygoattracker.errors import GoatTrackerError
@@ -30,7 +31,7 @@ def test_render_samples_with_device(song):
     device = FakeDevice()
     samples, rate = audio.render_samples(song, seconds=0.5, device=device)
     assert rate == 44100.0
-    frames = round(0.5 * audio.constants.PAL_CLOCK_HZ / 19656)
+    frames = round(0.5 * PAL.clock_hz / 19656)
     assert device.runs[-1][1] == frames * 19656
     assert len(samples) == pytest.approx(
         frames * 19656 / 985248 * rate, abs=len(device.runs)

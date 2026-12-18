@@ -21,7 +21,7 @@ Loading an old song therefore gives a normal
 
 from dataclasses import replace
 
-from pysidtracker import decode_cstr
+from pypsid import decode_cstr
 
 from pygoattracker import constants
 from pygoattracker.errors import SngParseError

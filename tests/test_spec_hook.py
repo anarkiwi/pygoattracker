@@ -9,6 +9,7 @@ from pysidtracker import SidImage
 from pysidtracker.formats import SpecBinding
 from pysidtracker.irqhost import TunePlayer
 from pysidtracker.notes import frequency
+from vagrant_moses.memmap import SID_BASE
 
 from pygoattracker import constants, gt1spec, gt2spec
 from pygoattracker.errors import SidParseError
@@ -192,7 +193,7 @@ def test_gt1_binding_is_the_models_own_image():
     view = GOATTRACKER1.spec_player(model).view()
     entries = binding.entries(view)
     assert entries == gt1spec.entries(view)
-    assert binding.bind(view, next(iter(entries)))["sid"] == constants.SID_BASE
+    assert binding.bind(view, next(iter(entries)))["sid"] == SID_BASE
 
 
 def with_clock(raw: bytes, clock: int) -> bytes:

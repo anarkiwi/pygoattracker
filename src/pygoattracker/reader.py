@@ -1,6 +1,7 @@
 """Read GoatTracker .SNG files into playable songs (GT2 ``Song`` or native ``Gt1Song``)."""
 
-from pysidtracker import ByteCursor, decode_cstr, read_bytes
+from pypsid import decode_cstr
+from pysidtracker import ByteCursor, read_bytes
 from pysidtracker import SidParseError as BaseSidParseError
 
 from pygoattracker import constants

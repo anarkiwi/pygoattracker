@@ -23,14 +23,13 @@ There is no NinjaTracker playroutine port here; parsing and writing
 only.
 """
 
-import io
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from pypsid import decode_cstr
 from pysidtracker import ByteCursor, check, read_bytes
 
 from pygoattracker.errors import NinjaParseError, NinjaValidationError
+from pygoattracker.writer import _write_bytes
 from pygoattracker.model import Orderlist, PlayPattern, Subtune, Table, Transpose
 
 NT2_MAGIC = b"N2"
@@ -514,11 +513,4 @@ def read_nt2(src) -> NinjaSong:
 
 def write_nt2(song: NinjaSong, dst) -> None:
     """Write ``song`` to a path or binary file-like object."""
-    data = build_nt2(song)
-    if isinstance(dst, (str, Path)):
-        Path(dst).write_bytes(data)
-        return
-    if isinstance(dst, io.IOBase) or hasattr(dst, "write"):
-        dst.write(data)
-        return
-    raise TypeError(f"cannot write a song to {type(dst).__name__}")
+    _write_bytes(build_nt2(song), dst)

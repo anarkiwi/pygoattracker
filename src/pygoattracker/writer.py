@@ -9,7 +9,7 @@ byte-identical output.
 import io
 from pathlib import Path
 
-from pysidtracker import check
+from pysidtracker import SidParseError, byte_range, check
 
 from pygoattracker import constants
 from pygoattracker.errors import SngValidationError
@@ -29,9 +29,11 @@ def _encode_str(text: str, size: int, what: str) -> bytes:
     return raw.ljust(size, b"\0")
 
 
-def _byte_range(value: int, what: str) -> int:
-    _check(0 <= value <= 0xFF, f"{what} out of byte range: {value}")
-    return value
+def _byte_range(value: int, what: str) -> None:
+    try:
+        byte_range(value, what)
+    except SidParseError as error:
+        raise SngValidationError(str(error)) from error
 
 
 def _validate_row(row: Row, song: Song, what: str) -> None:
@@ -192,7 +194,10 @@ def build_sng(song: Song) -> bytes:
 
 def write_sng(song: Song, dst) -> None:
     """Write ``song`` to a path or binary file-like object."""
-    data = build_sng(song)
+    _write_bytes(build_sng(song), dst)
+
+
+def _write_bytes(data: bytes, dst) -> None:
     if isinstance(dst, (str, Path)):
         Path(dst).write_bytes(data)
         return

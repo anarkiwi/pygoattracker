@@ -20,6 +20,8 @@ from pygoattracker.packed import (
     Build,
     PlayerState,
     _filter_packed,
+    _pairs,
+    default_voices,
     _wave_packed,
     orderlist_bytes,
     pattern_bytes,
@@ -243,11 +245,6 @@ def _columns(song: TypedSong, build: Build) -> list:
             )
         )
     return [bytes(r[j] for r in rows) for j in range(len(_INSTRUMENT))]
-
-
-def _pairs(rows, f) -> tuple:
-    pairs = [f(r) for r in rows]
-    return bytes(a for a, _ in pairs), bytes(b for _, b in pairs)
 
 
 def _deftempo(song: TypedSong) -> int:
@@ -488,10 +485,7 @@ def song_image(
     deftempo = _deftempo(typed)
     typed, counts = _ordered(typed)
     channels = len(typed.subtunes[0].channels) if typed.subtunes else C.MAX_CHN
-    voices = build.voices or tuple(
-        c // C.MAX_CHN * 0x20 + c % C.MAX_CHN * C.VOICE_REG_SIZE
-        for c in range(channels)
-    )
+    voices = build.voices or default_voices(channels)
     ghost = state is not None and state.ghost
     mem = _Memory()
     sym = dict(DEFINES)

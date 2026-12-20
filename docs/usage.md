@@ -36,6 +36,20 @@ address, data = gt1.pack()                          # the packed bytes again
 
 See [gt1.md](gt1.md) for the supported playroutines.
 
+## Generate seeded songs
+
+```python
+from pygoattracker import gensongs
+
+song = gensongs.song("small", ("pulsemod", "vibrato"), seed=5, index=0)
+```
+
+`song` returns a `TypedSong` using the requested features and their dependencies.
+Choose a size from `gensongs.SIZES` (`tiny`, `small`, `medium`, `large`). The seed
+and index select a reproducible random stream. Use `full=True` to include an
+instrument of every restart class. `gensongs.sweep()` yields feature sets
+from the empty set through all features in definition order.
+
 ## Build a song from scratch
 
 ```python

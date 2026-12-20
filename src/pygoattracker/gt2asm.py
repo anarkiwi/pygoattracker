@@ -11,6 +11,7 @@ from cloudchaymber.isa import OPCODES
 from dejennings.decode import CANONICAL
 
 from pygoattracker.gt2match import Match, _Env
+from pygoattracker.gt2sources import _symbols
 
 _ENCODE = {OPCODES[op]: op for op in CANONICAL}
 _FORMS = {"mem": ("zp", "abs"), "memx": ("zpx", "absx"), "memy": ("zpy", "absy")}
@@ -131,23 +132,15 @@ def referenced(nodes, out=None) -> set:
     out = set() if out is None else out
     for node in nodes:
         if node[0] == "?":
-            _names(node[1], out)
+            _symbols(node[1], out)
             referenced(node[2], out)
             referenced(node[3], out)
         elif node[0] in "EI":
-            _names(node[-1], out)
+            _symbols(node[-1], out)
         elif node[0] == "B":
             for item in node[1]:
-                _names(item, out)
+                _symbols(item, out)
     return out
-
-
-def _names(tree, out: set) -> None:
-    if isinstance(tree, str):
-        out.add(tree)
-    elif isinstance(tree, tuple):
-        for part in tree[1:]:
-            _names(part, out)
 
 
 def assemble(name: str, source: tuple, symbols: dict) -> tuple:

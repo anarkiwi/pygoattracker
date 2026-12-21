@@ -1,8 +1,4 @@
-"""Seeded GoatTracker 2 songs of chosen features, for the packer's tests.
-
-:class:`Gen` draws a :class:`~pygoattracker.typed.TypedSong` from a random stream using
-exactly the given features (:data:`pygoattracker.gt2defines.FEATURES`), each at least once.
-"""
+"""Generate seeded GoatTracker 2 songs from requested playroutine features."""
 
 from __future__ import annotations
 
@@ -38,7 +34,7 @@ def sweep():
     return [closure(names[:k]) for k in range(len(names) + 1)]
 
 
-class Gen:  # pylint: disable=too-many-instance-attributes
+class _Gen:  # pylint: disable=too-many-instance-attributes
     """One song's tables, instruments and patterns from `rng`, using exactly `features`;
     `full` keeps an instrument of every class."""
 
@@ -313,5 +309,7 @@ def _starts(table):
 def song(size: str, features, seed: int, index: int, full: bool = False) -> T.TypedSong:
     """The song of ``size`` class using ``features`` drawn from stream ``(seed, index)``;
     ``full`` keeps an instrument of every class."""
+    if size not in SIZES:
+        raise ValueError(f"unknown size {size}")
     rng = np.random.default_rng([seed, index])
-    return Gen(rng, size, closure(features), full).song()
+    return _Gen(rng, size, closure(features), full).song()

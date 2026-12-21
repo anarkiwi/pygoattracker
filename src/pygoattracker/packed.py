@@ -678,6 +678,11 @@ def _instrument_bytes(ins, lay):
     return [col[k] for k in columns(lay)]
 
 
+def _pairs(rows, f) -> tuple:
+    pairs = [f(r) for r in rows]
+    return bytes(a for a, _ in pairs), bytes(b for _, b in pairs)
+
+
 def pack(song: TypedSong, info) -> list[tuple[int, bytes]]:
     """Every byte of the song data, as ``(address, bytes)`` pieces of the image.
 
@@ -695,8 +700,7 @@ def pack(song: TypedSong, info) -> list[tuple[int, bytes]]:
         ]
 
     def pairs(rows, f):
-        p = [f(r) for r in rows]
-        return bytes(a for a, _ in p) + bytes(b for _, b in p)
+        return b"".join(_pairs(rows, f))
 
     ins = [_instrument_bytes(i, lay) for i in song.instruments]
     cells = bytes(row[j] for j in range(len(columns(lay))) for row in ins)

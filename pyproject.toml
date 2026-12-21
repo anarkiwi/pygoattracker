@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pygoattracker"
-version = "0.14.0"
+version = "0.15.0"
 description = "Pure-Python reader, writer, and player for GoatTracker 2 (.SNG) songs"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -22,6 +22,7 @@ dependencies = [
     "cloudchaymber>=0.14.0",
     "dejennings>=0.1.3",
     "lark>=1.2",
+    "numpy>=1.23",
     "pypsid>=0.1.1",
     "pysidtracker>=0.69.0",
     "vagrant-moses>=0.34.0",
@@ -36,7 +37,7 @@ dev = [
     "jennings-handler>=0.1.1",
     "black>=24",
     "pylint>=3",
-    "numpy>=1.23",
+    "pysayme==0.15.0",
     "pytest>=7",
     "pytest-cov>=4",
     "pytest-xdist>=3",
@@ -100,3 +101,18 @@ enable = [
     "using-constant-test",
     "raise-missing-from",
 ]
+
+[tool.pysayme]
+roots = ["src/pygoattracker"]
+behaviour = true
+
+[tool.pysayme.exclude]
+"scripts/*" = "Repository maintenance and fixture acquisition scripts"
+"tests/*" = "Reference assertions, synthetic fixtures and native oracle comparisons"
+
+[tool.pysayme.allow]
+"src/pygoattracker/constants.py:note_name -> src/pygoattracker/ninja.py:note_name" = "NinjaTracker uses halved note values and different sentinel bytes. GoatTracker includes an end marker and transposes the note range."
+"src/pygoattracker/player.py:iter_frames -> src/pygoattracker/reglog.py:_frame_count" = "The frame iterator yields empty frames on request. Counting log frames stops on an idle player."
+"src/pygoattracker/reader.py:_parse_instrument -> src/pygoattracker/legacy.py:_parse_gts2" = "GTS2 stores a packed vibrato value following the delay. Modern songs place a speed pointer before the delay."
+"src/pygoattracker/gt1sng.py:_pack_pattern -> src/pygoattracker/gt1sng.py:_pack_pattern_15" = "The two editor versions translate different commands. Only V1.25 can strip timing, while V1.53 rescales filter offsets."
+"src/pygoattracker/gt1sng.py:_relocate_v125 -> src/pygoattracker/gt1sng.py:_relocate_v153" = "The V1.25 and V1.53 relocators interpret distinct pattern references, instrument fields and filter formats."

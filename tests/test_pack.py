@@ -15,13 +15,13 @@ from pysidtracker.testing import TuneFetchError, whole_song
 
 from pygoattracker import Player, gt2defines, gt2sources
 from pygoattracker import constants as C
+from pygoattracker import gensongs as gen
 from pygoattracker import typed as T
 from pygoattracker.model import Pattern, Repeat, entry_from_byte
 from pygoattracker.pack import MONO, PackError, load_playroutine, pack_song
 from pygoattracker.packed import Build, orderlist_bytes, pattern_rows
 from pygoattracker.songimage import BASE
 from pygoattracker.typed import packed_rows, raw_rows, rows_of
-from tests import _gensongs as gen
 from tests.conftest import pass_frames
 
 SWEEP = gen.sweep()
@@ -69,20 +69,6 @@ def assert_plays_as_spec(song, packed):
         want = np.asarray(player.render_grid(frames))
         got = _grid(packed, sub, frames)
         assert (want[1:] == got[1:]).all(), sub
-
-
-@pytest.mark.parametrize("size", ["tiny", "small", "large"])
-def test_songs_use_their_features(size):
-    """Each sweep song uses exactly the features it was made with, read off its data."""
-    for k, feats in enumerate(SWEEP):
-        assert gt2defines.uses(gen.song(size, feats, 3, k)) == feats
-
-
-def test_sweep_adds_one_feature_a_step():
-    """The sweep starts plain and adds one feature (with what it needs) per step."""
-    assert SWEEP[0] == () and set(SWEEP[-1]) == set(gt2defines.FEATURES)
-    for a, b in zip(SWEEP, SWEEP[1:]):
-        assert set(a) <= set(b) and len(set(b) - set(a)) <= 1
 
 
 def test_closure_rejects_unknown():

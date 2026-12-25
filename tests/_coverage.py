@@ -14,6 +14,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 import numpy as np
+from jennings import dasm
 from jennings_handler.listing import descended
 from cloudchaymber.vsa.smc import analyze
 from pysidtracker import SidImage
@@ -31,11 +32,10 @@ from tests import _gt1_code, _proof_songs
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import spec_memcheck  # noqa: E402  pylint: disable=wrong-import-position
-from pygoattracker.gt2asm import AssemblyError, assemble
 from tests._gt2refs import sources
 from tests.test_gt2_inplace import MEMORY
 from tests.test_oracle_hvsc import TUNES
-from pygoattracker.pack import pack_song
+from pygoattracker.pack import PackError, assemble, pack_song
 from tests.conftest import pass_frames
 
 
@@ -117,7 +117,7 @@ class Gt2Build:
         return self.pack(song)
 
     def view(self) -> bytes:
-        """The 64 KiB the reference song loads into."""
+        """The whole memory the reference song loads into."""
         image = self.reference.image
         return bytes(BASE) + image + bytes(0x10000 - BASE - len(image))
 
@@ -188,7 +188,7 @@ class Gt1Build:
         return SidImage.from_bytes(song.to_sid())
 
     def view(self) -> bytes:
-        """The 64 KiB the reference song loads into."""
+        """The whole memory the reference song loads into."""
         return bytes(self._image.mem)
 
     def span(self) -> tuple:
@@ -317,8 +317,8 @@ GT2_BUILDS = (
 
 def _source_labels(player: str, address: int) -> dict:
     """``{address: label}`` of archive build ``player`` assembled at ``address``."""
-    named = _gt1_code.assemble(_gt1_code.source_of(player))[1]
-    return {v + address - PLAYER_ORG: k for k, v in sorted(named.items()) if k}
+    named = dasm.assemble(_gt1_code.source_of(player)).labels
+    return {v + address - PLAYER_ORG: k for k, v in sorted(named.items())}
 
 
 def _opcodes(build) -> tuple:
@@ -395,7 +395,7 @@ def played(case: Case) -> Played | None:
     corpus = case.songs == build.corpus()
     try:
         packed = build.pack(song)
-    except AssemblyError:
+    except (dasm.DasmError, PackError):
         if corpus:
             return None
         raise
@@ -444,7 +444,7 @@ class TuneBuild:
         )
 
     def view(self) -> bytes:
-        """The 64 KiB the tune loads into."""
+        """The whole memory the tune loads into."""
         return bytes(SidImage.from_bytes(self._data[0]).mem)
 
     @cached_property

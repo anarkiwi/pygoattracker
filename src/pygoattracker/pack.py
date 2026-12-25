@@ -11,12 +11,13 @@ import os
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from jennings import dasm
 from pypsid import write_psid
 from pysidtracker.playspec import SpecPlayer
 
 from pygoattracker import gt2defines, gt2sources, gt2spec
 from pygoattracker import constants as C
-from pygoattracker.gt2asm import AssemblyError, assemble, referenced
+from pygoattracker.gt2match import Match
 from pygoattracker.packed import WAVE_NEW, WAVE_NONE, Build
 from pygoattracker.songimage import BASE, Span, song_image
 from pygoattracker.typed import TypedSong
@@ -60,6 +61,22 @@ _DISPATCH = (
     ),
     ("mt_effect_0", ("0", "12", "3", "4")),
 )
+# Relocator options the spec layout does not read, as greloc defaults them.
+GRELOC = {
+    "SOUNDSUPPORT": 0,
+    "VOLSUPPORT": 0,
+    "NOSETAD": 0,
+    "NOSETSR": 0,
+    "NOSETWAVE": 0,
+    "NOSETWAVEPTR": 0,
+    "NOSETPULSEPTR": 0,
+    "NOSETFILTPTR": 0,
+    "NOSETFILTCTRL": 0,
+    "NOSETFILTCUTOFF": 0,
+    "NOSETMASTERVOL": 0,
+    "FIRSTWAVEPARAM": 0,
+    "GATETIMERPARAM": 0,
+}
 
 
 class PackError(ValueError):
@@ -204,6 +221,20 @@ def load_playroutine(
     return name, source
 
 
+def assemble(name: str, source: tuple, symbols: dict) -> tuple:
+    """``(code, match, entries, data)``: source ``(tree, rewritten)`` assembled with
+    ``symbols`` (relocator defines, ``base``, ``zpbase`` and the data labels it
+    reads); ``entries`` are the labels on instructions, in address order and
+    ``data`` is ``{label: (address, length)}`` of each label's data bytes."""
+    symbols = GRELOC | dict(symbols)
+    made = dasm.assemble(source[0], symbols)
+    end = made.origin + len(made.code)
+    found = symbols | made.labels | made.equates
+    match = Match(name, made.origin, end, found, {}, frozenset(made.labels))
+    entries = tuple(sorted(set(made.instructions).intersection(made.labels.values())))
+    return made.code, match, entries, made.data
+
+
 def _defines(typed: TypedSong, mode: str, defines) -> dict:
     """The relocator defines of ``mode`` with ``defines`` over them."""
     if mode not in MODES:
@@ -258,7 +289,7 @@ def pack_song(
         raise PackError("; ".join(bad))
     stereo = img.found.get("NUMCHANNELS", 3) > C.MAX_CHN
     name, tree = load_playroutine(source, release, stereo, cache_dir)
-    used = referenced(tree[0])
+    used = dasm.referenced(tree[0])
     sym = img.found.symbols | given
     symbols = {
         k: v for k, v in sym.items() if k in used and (k.isupper() or k in _DATA)
@@ -272,7 +303,7 @@ def pack_song(
         prefix = base[:-1]
         pages = {found.get(prefix + n, found[base]) >> 8 for n in names}
         if pages != {found[base] >> 8}:
-            raise AssemblyError(f"{name}: the {prefix}* handlers span pages")
+            raise PackError(f"{name}: the {prefix}* handlers span pages")
     image = bytearray(img.data)
     first = min(symbols[k] for k in _DATA if k in symbols)
     image[: first - BASE] = bytes(first - BASE)

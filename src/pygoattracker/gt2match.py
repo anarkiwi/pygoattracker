@@ -12,6 +12,7 @@ from functools import lru_cache
 
 from dejennings import decode
 from dejennings.decode import as_image
+from jennings.dasm import Scope
 
 from pygoattracker.gt2sources import sources
 
@@ -22,30 +23,6 @@ _MODES = {
 }
 _DOMAINS = {"NUMCHANNELS": (3, 2, 1, 6), "NUMSONGS": (1, 2)}
 _BOOL = (0, 1)
-_OPS = {
-    "+": lambda a, b: a + b,
-    "-": lambda a, b: a - b,
-    "*": lambda a, b: a * b,
-    "/": lambda a, b: a // b if b else 0,
-    "%": lambda a, b: a % b if b else 0,
-    "&": lambda a, b: a & b,
-    "|": lambda a, b: a | b,
-    "^": lambda a, b: a ^ b,
-    "<<": lambda a, b: a << b,
-    ">>": lambda a, b: a >> b,
-    "==": lambda a, b: int(a == b),
-    "!=": lambda a, b: int(a != b),
-    "<": lambda a, b: int(a < b),
-    ">": lambda a, b: int(a > b),
-    "<=": lambda a, b: int(a <= b),
-    ">=": lambda a, b: int(a >= b),
-}
-_UNARY = {
-    "u<": lambda a: a,
-    "u>": lambda a: (a >> 8) & 0xFF,
-    "u-": lambda a: -a,
-    "u!": lambda a: int(not a),
-}
 
 
 @dataclass(frozen=True)
@@ -74,26 +51,14 @@ class Match:
         return self.symbols.get(name, default)
 
 
-class _Env:
+class _Env(Scope):
     """Symbol values, equates, operand-expression values and labels passed."""
 
-    __slots__ = (
-        "sym",
-        "equ",
-        "expr",
-        "passed",
-        "smc",
-        "slip",
-        "slips",
-        "sites",
-        "last",
-    )
+    __slots__ = ("expr", "smc", "slip", "slips", "sites", "last")
 
     def __init__(self, sym=None, equ=None, exprs=None, passed=None, smc=None):
-        self.sym = sym if sym is not None else {}
-        self.equ = equ if equ is not None else {}
+        super().__init__(sym, equ, passed)
         self.expr = exprs if exprs is not None else {}
-        self.passed = passed if passed is not None else set()
         self.smc = smc if smc is not None else set()
         self.slip = None
         self.slips = None
@@ -126,46 +91,6 @@ class _Env:
         self.slips += 1
         return True
 
-    def value(self, tree, seen=()):
-        """The value of expression ``tree``, None while a symbol in it is unknown."""
-        if isinstance(tree, int):
-            return tree
-        if isinstance(tree, str):
-            if tree in self.sym:
-                return self.sym[tree]
-            if tree in self.equ and tree not in seen:
-                return self.value(self.equ[tree], (*seen, tree))
-            return None
-        op = tree[0]
-        if op == "D":
-            return int(tree[1] in self.passed)
-        if op in _UNARY:
-            arg = self.value(tree[1], seen)
-            return None if arg is None else _UNARY[op](arg)
-        a = self.value(tree[1], seen)
-        if op in ("&&", "||"):
-            stop = 0 if op == "&&" else 1
-            if a is not None and bool(a) == bool(stop):
-                return stop
-            b = self.value(tree[2], seen)
-            if b is not None and bool(b) == bool(stop):
-                return stop
-            return None if a is None or b is None else 1 - stop
-        b = self.value(tree[2], seen)
-        return None if a is None or b is None else _OPS[op](a, b)
-
-    def unknowns(self, tree, seen=()) -> list:
-        """The unknown symbols ``tree`` depends on, equates followed."""
-        if isinstance(tree, str):
-            if tree in self.sym:
-                return []
-            if tree in self.equ and tree not in seen:
-                return self.unknowns(self.equ[tree], (*seen, tree))
-            return [tree]
-        if isinstance(tree, int) or tree[0] == "D":
-            return []
-        return [s for part in tree[1:] for s in self.unknowns(part, seen)]
-
     def bind(self, tree, value: int, mask: int) -> bool:
         """Make ``tree`` equal ``value`` (under ``mask``); False if it cannot."""
         have = self.value(tree)
@@ -177,9 +102,10 @@ class _Env:
             self.sym[tree] = value & mask
             return True
         op = tree[0]
-        if op == "u<":
-            return self.bind(tree[1], value, mask)
-        if op in ("+", "-"):
+        if len(tree) == 2:
+            if op == "<":
+                return self.bind(tree[1], value, mask)
+        elif op in ("+", "-"):
             a, b = self.value(tree[1]), self.value(tree[2])
             if b is not None:
                 return self.bind(tree[1], value - b if op == "+" else value + b, mask)
@@ -227,10 +153,10 @@ def _symbol(tree):
 
 
 def _step(node, mem, image, pos: int, env: _Env, data: list, rewritten: dict):
-    """Match one non-conditional node at ``pos`` (``image``: ``mem`` as a 64 KiB
-    image): the position after it, else None."""
+    """Match one non-conditional node at ``pos`` (``image``: ``mem`` as a
+    whole memory image): the position after it, else None."""
     kind = node[0]
-    if kind == "L":
+    if kind == "label":
         name = node[1]
         env.passed.add(name)
         env.last = name
@@ -239,22 +165,22 @@ def _step(node, mem, image, pos: int, env: _Env, data: list, rewritten: dict):
         if have is not None and have != pos and env.slipped(pos, have):
             env.sym[name] = pos
         return pos if env.bind(name, pos, 0xFFFF) else None
-    if kind == "E":
+    if kind == "equ":
         name, tree = node[1], node[2]
         value = env.sym.pop(name, None)
         env.equ[name] = tree
         return pos if value is None or env.bind(tree, value, 0xFFFF) else None
-    if kind == "O":
+    if kind == "org":
         return pos if env.bind(node[1], pos, 0xFFFF) else None
-    if kind == "B":
+    if kind == "data":
         data.extend((pos + k, item) for k, item in enumerate(node[1]))
         return pos + len(node[1])
-    if kind == "F":
+    if kind == "fill":
         size = env.value(node[1])
         return None if size is None else pos + size
-    mnem, mode, tree = node[1], node[2], node[3]
-    if pos >= len(mem):
+    if kind == "err" or pos >= len(mem):
         return None
+    mnem, mode, tree = node[1:]
     name, have, _ = decode(image, pos).shape()
     if name != mnem or have not in _MODES.get(mode, (mode,)):
         return None
@@ -311,7 +237,7 @@ def match_tree(
                 continue
             node = nodes[i]
             cont = (*cont[:-1], (nodes, i + 1))
-            if node[0] != "?":
+            if node[0] != "if":
                 at, pos = pos, _step(node, mem, image, pos, env, data, rewritten)
                 if pos is None and furthest is not None:
                     if not furthest or at > furthest[0][0]:

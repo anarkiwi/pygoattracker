@@ -36,8 +36,8 @@ come from the header the same way.
 
 `gt2match.match(view, start, end)` walks the playroutine source trees depth first over the
 image's bytes, taking each conditional block the bytes and the defines chosen so far
-allow. The trees are `gt2sources.sources()`, parsed from the pinned GoatTracker 2 release
-archives (`gt2sources.ARCHIVES`), which are downloaded on first use into
+allow. The trees are `gt2sources.sources()`, parsed by `jennings.dasm` from the pinned
+GoatTracker 2 release archives (`gt2sources.ARCHIVES`), which are downloaded on first use into
 `pysidtracker`'s download cache, verified by SHA-256 and never shipped.
 
 ## Standard notes

@@ -51,6 +51,7 @@ from pygoattracker.packed import pattern_rows
 from pygoattracker.reader import parse_sng
 from pygoattracker.typed import TypedSong
 from pygoattracker.writer import build_sng
+from tests.conftest import tune_bytes
 
 _SAMPLE_FILE = Path(__file__).parent / "data" / "hvsc_goattracker_sample.txt"
 
@@ -266,17 +267,10 @@ def test_wrapper_selected_player():
     assert (wrap.entries, wrap.sink) == ({0x7903, 0x79B2}, None)
 
 
-def _tune(rel):
-    path = _resolve(rel)
-    if path is None:
-        pytest.skip(f"{rel} unavailable (local or mirror)")
-    return path.read_bytes()
-
-
 def test_the_song_table_load_selects_the_player_and_its_song():
     """Captain_Future_Preview bundles one-song players; its init enters the
     second for song 2, whose player reads its own song-table entry 0."""
-    result = sid.decompile_sid(_tune("GAMES/A-F/Captain_Future_Preview.sid"), 1)
+    result = sid.decompile_sid(tune_bytes("GAMES/A-F/Captain_Future_Preview.sid"), 1)
     assert result.subtune == 0 and len(result.song.subtunes) == 1
     assert result.info.layout.songtbl == 0x1E3A
 
@@ -284,7 +278,7 @@ def test_the_song_table_load_selects_the_player_and_its_song():
 def test_a_song_no_goattracker_player_plays():
     """Lord_of_Dragonspire's song 2 is played by another routine: no song table
     is read, and the decoder says so."""
-    raw = _tune("MUSICIANS/P/Page_Jason/Lord_of_Dragonspire.sid")
+    raw = tune_bytes("MUSICIANS/P/Page_Jason/Lord_of_Dragonspire.sid")
     with pytest.raises(SidParseError, match="no GoatTracker song table read"):
         sid.decompile_sid(raw, subtune=1)
 
@@ -313,7 +307,7 @@ _BINARY_RELOCATOR = (
 
 @pytest.mark.parametrize("rel", [rel for rel, _ in _BINARY_RELOCATOR])
 def test_binary_relocator_players_decompile(rel):
-    result = sid.decompile_sid(_tune(rel))
+    result = sid.decompile_sid(tune_bytes(rel))
     assert result.song.subtunes and result.song.patterns and result.song.instruments
     assert result.info.layout.binary
     assert result.player() is not None
@@ -352,7 +346,7 @@ _BINARY_DIVERGES = {
 )
 def test_binary_relocator_players_play_as_their_6502(rel):
     assert_matches(
-        _tune(rel), lambda data: sid.decompile_sid(data).player(), None, name=rel
+        tune_bytes(rel), lambda data: sid.decompile_sid(data).player(), None, name=rel
     )
 
 
@@ -361,7 +355,7 @@ def test_binary_relocator_players_play_as_their_6502(rel):
     ["MUSICIANS/B/Booker/Hz_Jazz.sid", "MUSICIANS/X/X-agon/Accept_All_Cookies.sid"],
 )
 def test_empty_packed_song_is_not_an_orderlist(rel):
-    result = sid.decompile_sid(_tune(rel))
+    result = sid.decompile_sid(tune_bytes(rel))
     assert len(result.song.subtunes) == result.header.songs == 1
     assert result.player() is not None
 
@@ -376,5 +370,5 @@ _IRQ_DRIVEN = (
 def test_rsid_whose_init_never_returns_decompiles(rel):
     """An RSID without a play address runs its player from an IRQ, so its init ends
     in an idle loop instead of an RTS."""
-    result = sid.decompile_sid(_tune(rel))
+    result = sid.decompile_sid(tune_bytes(rel))
     assert result.song.subtunes and result.song.patterns and result.song.instruments

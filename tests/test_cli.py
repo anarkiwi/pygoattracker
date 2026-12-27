@@ -2,6 +2,8 @@
 
 import wave
 
+import pysidtracker.audio as ptaudio
+import pytest
 from pygoattracker import audio, cli, model, ninja, reglog
 from pygoattracker.writer import write_sng
 
@@ -36,16 +38,6 @@ def test_info_bad_file(tmp_path, capsys):
     assert "error:" in capsys.readouterr().err
 
 
-def test_reglog(tmp_path, capsys):
-    out = tmp_path / "song.reglog"
-    code = cli.main(["reglog", song_path(tmp_path), str(out), "--seconds", "1"])
-    assert code == 0
-    assert str(out) in capsys.readouterr().out
-    writes = reglog.read_reglog(out)
-    assert len(writes) > 25
-    assert writes[0] == reglog.RegWrite(0, 0, 0)
-
-
 def test_reglog_frames_match_wav(tmp_path, monkeypatch):
     requested = []
 
@@ -59,16 +51,6 @@ def test_reglog_frames_match_wav(tmp_path, monkeypatch):
     assert cli.main(["reglog", song_path(tmp_path), str(out), "--seconds", "10"]) == 0
     audio.render_samples(basic_song(), seconds=10, device=FakeDevice())
     assert requested == [501, 501]
-
-
-def test_wav(tmp_path, capsys, monkeypatch):
-    monkeypatch.setattr(audio, "resolve_device", lambda *_: FakeDevice())
-    out = tmp_path / "song.wav"
-    code = cli.main(["wav", song_path(tmp_path), str(out), "--seconds", "0.2"])
-    assert code == 0
-    assert str(out) in capsys.readouterr().out
-    with wave.open(str(out), "rb") as handle:
-        assert handle.getnframes() > 0
 
 
 def test_info_nt2(tmp_path, capsys):
@@ -125,9 +107,10 @@ def test_info_gt1(tmp_path, capsys):
     assert "01: Bass" in out
 
 
-def test_reglog_gt1(tmp_path, capsys):
-    out = tmp_path / "dojo.reglog"
-    code = cli.main(["reglog", gt1_song_path(tmp_path), str(out), "--seconds", "1"])
+@pytest.mark.parametrize("make_path", [song_path, gt1_song_path])
+def test_reglog(make_path, tmp_path, capsys):
+    out = tmp_path / "song.reglog"
+    code = cli.main(["reglog", make_path(tmp_path), str(out), "--seconds", "1"])
     assert code == 0
     assert str(out) in capsys.readouterr().out
     writes = reglog.read_reglog(out)
@@ -135,12 +118,13 @@ def test_reglog_gt1(tmp_path, capsys):
     assert writes[0] == reglog.RegWrite(0, 0, 0)
 
 
-def test_wav_gt1(tmp_path, capsys, monkeypatch):
-    import pysidtracker.audio as ptaudio
-
-    monkeypatch.setattr(ptaudio, "resolve_device", lambda *_: FakeDevice())
-    out = tmp_path / "dojo.wav"
-    code = cli.main(["wav", gt1_song_path(tmp_path), str(out), "--seconds", "0.2"])
+@pytest.mark.parametrize(
+    "make_path, renderer", [(song_path, audio), (gt1_song_path, ptaudio)]
+)
+def test_wav(make_path, renderer, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(renderer, "resolve_device", lambda *_: FakeDevice())
+    out = tmp_path / "song.wav"
+    code = cli.main(["wav", make_path(tmp_path), str(out), "--seconds", "0.2"])
     assert code == 0
     assert str(out) in capsys.readouterr().out
     with wave.open(str(out), "rb") as handle:
@@ -148,8 +132,6 @@ def test_wav_gt1(tmp_path, capsys, monkeypatch):
 
 
 def test_wav_gt1_bad_model(tmp_path, capsys, monkeypatch):
-    import pysidtracker.audio as ptaudio
-
     def boom(*_):
         raise ValueError("chip model must be one of a test value")
 

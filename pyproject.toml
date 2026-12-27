@@ -69,7 +69,7 @@ minversion = "7.0"
 testpaths = ["tests"]
 # Oracle comparison tests need Docker + network; run them in a dedicated CI job
 # via ``-m oracle`` (they are excluded from the default coverage matrix run).
-addopts = "-ra -n auto -m 'not oracle'"
+addopts = "-ra -n auto --dist=worksteal -m 'not oracle'"
 markers = ["oracle: byte-exact comparison against the sidtrace Docker oracle"]
 
 [tool.coverage.run]

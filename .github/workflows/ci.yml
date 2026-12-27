@@ -29,6 +29,13 @@ jobs:
         run: black --check src/pygoattracker tests scripts
       - name: pylint
         run: pylint src/pygoattracker tests scripts
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pysayme
+          key: pysayme-${{ runner.os }}-${{ matrix.python-version }}-${{ hashFiles('pyproject.toml') }}
+          restore-keys: pysayme-${{ runner.os }}-${{ matrix.python-version }}-
+      - name: pysayme
+        run: pysayme check
       - name: Cache downloads
         # HVSC tunes, pinned GoatTracker/NinjaTracker fixtures and HVSC's
         # DOCUMENTS/Songlengths.md5 (whole-song render lengths) are copyright and
@@ -39,7 +46,7 @@ jobs:
           tunes: tests/data/hvsc_goattracker_sample.txt tests/_gt1_code.py
           native: src/pygoattracker/native_fixtures.txt
       - name: pytest + coverage (> 85%)
-        run: pytest --cov=pygoattracker --cov-report=term-missing --cov-fail-under=85
+        run: pytest -p no:pysayme --cov=pygoattracker --cov-report=term-missing --cov-fail-under=85
 
   oracle:
     # Byte-exact comparison of the GoatTracker player against the sidtrace

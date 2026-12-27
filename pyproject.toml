@@ -103,12 +103,11 @@ enable = [
 ]
 
 [tool.pysayme]
-roots = ["src/pygoattracker"]
+roots = ["src/pygoattracker", "tests", "scripts"]
+strict-roots = true
+strict-reasons = true
 behaviour = true
-
-[tool.pysayme.exclude]
-"scripts/*" = "Repository maintenance and fixture acquisition scripts"
-"tests/*" = "Reference assertions, synthetic fixtures and native oracle comparisons"
+vectorize = true
 
 [tool.pysayme.allow]
 "src/pygoattracker/constants.py:note_name -> src/pygoattracker/ninja.py:note_name" = "NinjaTracker uses halved note values and different sentinel bytes. GoatTracker includes an end marker and transposes the note range."

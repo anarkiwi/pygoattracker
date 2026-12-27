@@ -5,17 +5,16 @@ instrument classes the player's own ``cmp #FIRSTNOHRINSTR`` operands state.
 """
 
 import dataclasses
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from pysidtracker import SidImage
 from pypsid import write_psid
-from pysidtracker.testing import resolve_tune
 
 from pygoattracker import probe, sid
 from pygoattracker.packed import NONE, PackedLayout, PlayerBuild
 from pygoattracker.typed import Note, Rest, Row
+from tests.conftest import tune_bytes
 
 BUILDS = {
     # NOWAVEDELAY off without delay rows.
@@ -65,10 +64,7 @@ BUILDS = {
 
 
 def _decompiled(rel, subtune=0):
-    path = resolve_tune(rel)
-    if path is None:
-        pytest.skip(f"{rel} unavailable (offline, not cached)")
-    return sid.decompile_sid(Path(path).read_bytes(), subtune=subtune)
+    return sid.decompile_sid(tune_bytes(rel), subtune=subtune)
 
 
 @pytest.mark.parametrize("rel", BUILDS)

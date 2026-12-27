@@ -16,7 +16,6 @@ import pytest
 from pysidtracker import TuneFetchError, resolve_tune
 from pysidtracker.irqhost import TunePlayer
 from pysidtracker.testing import song_frames
-from pysidtracker.notes import frequency
 from pysidtracker.playspec import tv
 
 from pygoattracker import gt2spec
@@ -24,6 +23,7 @@ from pygoattracker.formats import GOATTRACKER2
 from pygoattracker.sid import decompile_sid
 from pygoattracker.typed import speed_bytes
 from tests._gt2inplace import InPlace
+from tests._standard_notes import assert_standard_notes_equal_the_6502
 from tests.test_oracle_hvsc import TUNES
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
@@ -67,7 +67,6 @@ STANDARD = (
     "a_crack_in_the_facade",
     "stereo",
 )
-CLOCK = 985248
 
 
 def _tune(name: str) -> tuple:
@@ -114,19 +113,13 @@ def test_row_reader_is_translation_valid():
     assert result.proven, result.counterexample
 
 
-def _standard_table(data: bytes, model, clock: int) -> bytes:
-    """``data`` with the note table its playroutine reads set to the standard words."""
+def _note_tables(data: bytes, model):
+    """File offset of address zero, and the note tables the playroutine reads."""
     view = GOATTRACKER2.spec_player(model).view()
     binder = gt2spec.binder(model)
     layout = binder(view, *binder.entries(view))
-    low, high = layout["freqlo_t"], layout["freqhi_t"]
     base = len(data) - len(model.image.image) - model.header.real_load_address
-    out = bytearray(data)
-    for note in range(high - low):
-        word = frequency(note, clock)
-        out[base + low + note] = word & 0xFF
-        out[base + high + note] = word >> 8
-    return bytes(out)
+    return base, layout["freqlo_t"], layout["freqhi_t"]
 
 
 @pytest.mark.parametrize("name", MEMORY)
@@ -143,8 +136,4 @@ def test_standard_notes_equal_the_6502_on_a_standard_table(name):
     """The tune's own code run on a copy whose note table holds the standard words
     plays what the original does read from the standard words."""
     data, song = _tune(name)
-    model = GOATTRACKER2.load(data, song - 1)
-    frames = song_frames(data, song)
-    standard = GOATTRACKER2.spec_player(model, notes=CLOCK).render_grid(frames)
-    patched = _standard_table(data, model, CLOCK)
-    assert standard == TunePlayer(patched, song - 1).render_grid(frames)
+    assert_standard_notes_equal_the_6502(GOATTRACKER2, data, song, _note_tables)

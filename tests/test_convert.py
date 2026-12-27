@@ -46,7 +46,7 @@ def test_long_hold_chunks():
     song = basic_song(rows={0: Row(note=note("C-4"), instrument=1)}, length=30)
     result = gt_to_nt2(song)
     rows = result.patterns[0].rows
-    # 30 rows x 6 frames = 180 = 66 + 66 + 48, second 66 inherited.
+    # The hold splits at the longest duration; a repeated duration is inherited.
     assert [(row.note, row.duration) for row in rows] == [
         (48, 66),
         (0, 0),
@@ -76,15 +76,21 @@ def test_funktempo_durations():
     assert durations == [9, 6, 9, 6, 9, 6, 9, 6]
 
 
+def legato_e4(song):
+    """Convert song, whose second converted row must be a legato E-4."""
+    result = gt_to_nt2(song)
+    rows = result.patterns[0].rows
+    assert rows[1].note == 52
+    assert rows[1].command & 0x80
+    return result, rows
+
+
 def test_toneportamento_and_tie():
     song = basic_song()
     idx = song.speedtable.add(0x02, 0x00)
     song.patterns[0].rows[2] = Row(note=note("E-4"), command=0x3, data=idx)
     song.patterns[0].rows[4] = Row(note=note("G-4"), command=0x3, data=0)
-    result = gt_to_nt2(song)
-    rows = result.patterns[0].rows
-    assert rows[1].note == 52
-    assert rows[1].command & 0x80  # slide commands run in legato mode
+    result, rows = legato_e4(song)  # slide commands run in legato mode
     slide = result.commands[(rows[1].command & 0x7F) - 1]
     assert slide.name == "slid0200"
     assert result.wavetable.left[slide.wave_ptr - 1] == 0xE2
@@ -186,10 +192,7 @@ def test_legato_instrument():
     song = basic_song()
     legato = add_test_instrument(song, gateoff_timer=0x42, first_wave=0)
     song.patterns[0].rows[4] = Row(note=note("E-4"), instrument=legato)
-    result = gt_to_nt2(song)
-    rows = result.patterns[0].rows
-    assert rows[1].note == 52
-    assert rows[1].command & 0x80
+    legato_e4(song)
 
 
 def test_repeat_transpose_restart():

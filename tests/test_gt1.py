@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 from pysidtracker.oracle import EmuPlayer
 from pysidtracker.playspec import SpecRuntimeError
-from pysidtracker.testing import resolve_tune
 
 from pygoattracker import SidParseError, gt1spec
 from pygoattracker.errors import SngValidationError
@@ -29,7 +28,7 @@ from pygoattracker.sid import _load_image, parse_sid_header
 from pygoattracker._gt1_builds import PLAYERS
 from tests import _gt1_code
 from tests._fixture_cache import _archive_member
-from tests.conftest import pass_frames
+from tests.conftest import pass_frames, tune_bytes
 
 REPO = Path(__file__).resolve().parent.parent
 V15_PLAYERS = [name for name, entry in PLAYERS.items() if entry["family"] == "1.5"]
@@ -622,10 +621,7 @@ def _assert_decompiles(raw: bytes):
 )
 @pytest.mark.parametrize("rel", sorted(UNMATCHED_HVSC))
 def test_unmatched_hvsc_playroutine(rel):
-    path = resolve_tune(rel)
-    if path is None:
-        pytest.skip(f"{rel} unavailable (local or mirror)")
-    _assert_decompiles(Path(path).read_bytes())
+    _assert_decompiles(tune_bytes(rel))
 
 
 @pytest.mark.xfail(

@@ -707,14 +707,22 @@ def test_max_frames(song):
     assert len(twice) == 2 * len(once) and twice[: len(once)] == once
 
 
-def test_instrument63_default_tempo():
-    song = basic_song(
+def four_notes():
+    return basic_song(
         rows={row: Row(note=note("C-4"), instrument=1) for row in range(4)}
     )
+
+
+def with_instrument63(song):
+    """song with an instrument 63, whose attack/decay is the default tempo."""
     while len(song.instruments) < 63:
         song.instruments.append(Instrument())
     song.instruments[62].attack_decay = 4
-    assert init_frames(song) == [4, 8, 12, 16]
+    return song
+
+
+def test_instrument63_default_tempo():
+    assert init_frames(with_instrument63(four_notes())) == [4, 8, 12, 16]
 
 
 def test_mute(song):
@@ -957,15 +965,10 @@ def test_state_seeds_filter_and_volume(song):
 
 
 def test_default_tempo_is_the_build_s():
-    song = basic_song(
-        rows={row: Row(note=note("C-4"), instrument=1) for row in range(4)}
-    )
+    song = four_notes()
     assert init_frames(song, default_tempo=3) == [4, 8, 12, 16]
-    while len(song.instruments) < 63:
-        song.instruments.append(Instrument())
-    song.instruments[62].attack_decay = 4
-    assert init_frames(song, default_tempo=5) == init_frames(
-        basic_song(rows={row: Row(note=note("C-4"), instrument=1) for row in range(4)})
+    assert init_frames(with_instrument63(song), default_tempo=5) == init_frames(
+        four_notes()
     )
 
 

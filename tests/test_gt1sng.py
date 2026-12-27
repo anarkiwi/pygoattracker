@@ -464,38 +464,8 @@ def test_v153_instrument_conversion_and_dedup():
     )
     packed = relocate(song)
 
-    def fields(ins):
-        return (
-            ins.attack_decay,
-            ins.sustain_release,
-            ins.pulse,
-            ins.pulse_speed,
-            ins.pulse_low,
-            ins.pulse_high,
-            ins.filter,
-            ins.wave_ptr,
-        )
-
-    assert fields(packed.instruments[0]) == (
-        0x09,
-        0x08,
-        0x08,
-        0x20,
-        0x04,
-        0x0C,
-        0x04,
-        1,
-    )
-    assert fields(packed.instruments[1]) == (
-        0x22,
-        0x33,
-        0x04,
-        0x01,
-        0x01,
-        0x00,
-        0x0C,
-        3,
-    )
+    assert packed.instruments[0].to_bytes() == b"\x09\x08\x08\x20\x04\x0c\x04\x01"
+    assert packed.instruments[1].to_bytes() == b"\x22\x33\x04\x01\x01\x00\x0c\x03"
     assert packed.wavetable == [(0x41, 0), (0xFF, 0), (0x21, 0), (0xFF, 0)]
 
 

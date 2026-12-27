@@ -37,7 +37,7 @@ dev = [
     "jennings-handler>=0.1.1",
     "black>=24",
     "pylint>=3",
-    "pysayme==0.16.0",
+    "pysayme==0.17.0",
     "pytest>=7",
     "pytest-cov>=4",
     "pytest-xdist>=3",

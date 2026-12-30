@@ -7,7 +7,7 @@ indexed read states which data its index came from.
 
 from typing import NamedTuple
 
-from cloudchaymber.isa import OPCODES
+from deity_informant_6502.isa import OPCODES
 from pysidtracker.emu import observe_data_access
 from vagrant_moses import memmap as mm
 

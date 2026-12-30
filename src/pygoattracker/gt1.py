@@ -19,7 +19,7 @@ import numpy as np
 from pypsid import SidHeader
 from pysidtracker import REACH, BaseSidParser, SidImage, run_init
 from pysidtracker.image import load_prefix, require_ram
-from cloudchaymber.flow.graph import LEN
+from deity_informant_analysis.flow.graph import LEN
 
 from pygoattracker._gt1_builds import PLAYERS
 from pygoattracker.errors import SidParseError, SngParseError, SngValidationError

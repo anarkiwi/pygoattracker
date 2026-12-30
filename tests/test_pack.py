@@ -11,7 +11,7 @@ from pysidtracker.fixtures import CsdbFetchError, load_manifest
 from pypsid import parse_sid_header
 from pysidtracker.irqhost import TunePlayer
 from pysidtracker.oracle import EmuPlayer
-from pysidtracker.testing import TuneFetchError, whole_song
+from pysidtracker.testing import TuneFetchError, fixture_store, whole_song
 
 from pygoattracker import Player, gt2defines, gt2sources
 from pygoattracker import constants as C
@@ -397,5 +397,9 @@ def test_the_manifest_pins_the_release():
 def test_archive_reads_a_given_cache(tmp_path):
     """A release archive is cached where the caller says, and verified."""
     cache = tmp_path / "cache"
+    source = tmp_path / "source.zip"
+    source.write_bytes(gt2sources.archive("gt2_276.zip"))
+    fixture_store(cache).put_file(source, gt2sources.ARCHIVES["gt2_276.zip"][1])
     data = gt2sources.archive("gt2_276.zip", cache)
     assert (cache / "gt2_276.zip").read_bytes() == data
+    assert data == source.read_bytes()

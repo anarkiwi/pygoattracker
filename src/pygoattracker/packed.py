@@ -13,7 +13,7 @@ from typing import NamedTuple
 from lark import Transformer, v_args
 from pysidtracker import REACH, ByteGrammar, Parsed, find_code_all
 from pysidtracker.codescan import jump_table, play_entries
-from cloudchaymber.flow.graph import LEN
+from deity_informant_analysis.flow.graph import LEN
 from pysidtracker.mos6502 import OP_JMP, OP_JSR, RETURN_OPS
 from pysidtracker.facets import Entry, Variant, inferred
 

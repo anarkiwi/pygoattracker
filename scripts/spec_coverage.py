@@ -1,6 +1,6 @@
 """6502 branch coverage of each playroutine build over songs, and its gaps.
 
-Each song plays whole on the spec and on the build's 6502 (an awhbitahl
+Each song plays whole on the spec and on the build's 6502 (an deity_informant_evidence
 ``CoverageMPU``); the gaps are the player's instructions never run and its branch
 directions never taken or never fallen through.
 """
@@ -18,10 +18,16 @@ from unittest import mock
 
 import dejennings
 import numpy as np
-from awhbitahl.coverage import EXEC, FALLTHRU, TAKEN, CoverageMap, CoverageMPU
+from deity_informant_evidence.coverage import (
+    EXEC,
+    FALLTHRU,
+    TAKEN,
+    CoverageMap,
+    CoverageMPU,
+)
 from jennings_handler.listing import descended
-from cloudchaymber import vm as cloudchaymber_vm
-from cloudchaymber.isa import is_branch
+from deity_informant_6502 import vm as deity_informant_6502_vm
+from deity_informant_6502.isa import is_branch
 from pysidtracker import emu
 from tqdm import tqdm
 from vagrant_moses import machine as vagrant_machine
@@ -47,7 +53,7 @@ def recording(cov: CoverageMap):
             self.cov = cov
 
     with (
-        mock.patch.object(cloudchaymber_vm, "PcodeMPU", Recording),
+        mock.patch.object(deity_informant_6502_vm, "PcodeMPU", Recording),
         mock.patch.object(emu, "NATIVE", False),
         mock.patch.object(vagrant_machine, "NATIVE", False),
     ):

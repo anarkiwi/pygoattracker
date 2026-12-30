@@ -11,6 +11,8 @@ concurrency:
 
 jobs:
   test:
+    env:
+      FIXTURECACHE_OFFLINE: "1"
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -46,9 +48,11 @@ jobs:
           tunes: tests/data/hvsc_goattracker_sample.txt tests/_gt1_code.py
           native: src/pygoattracker/native_fixtures.txt
       - name: pytest + coverage (> 85%)
-        run: pytest -p no:pysayme --cov=pygoattracker --cov-report=term-missing --cov-fail-under=85
+        run: pytest -n auto --dist=worksteal -p no:pysayme --cov=pygoattracker --cov-report=term-missing --cov-fail-under=85
 
   oracle:
+    env:
+      FIXTURECACHE_OFFLINE: "1"
     # Byte-exact comparison of the GoatTracker player against the sidtrace
     # sidplayfp oracle over real HVSC tunes. Never skipped: a failed HVSC
     # download or oracle render fails the job. HVSC tunes and oracle CSVs are
@@ -71,7 +75,7 @@ jobs:
           sidtrace: "true"
           tunes: tests/test_oracle_hvsc.py tests/data/pathdiff.json
       - name: Oracle comparison (never skipped)
-        run: pytest -m oracle -n auto
+        run: pytest -m oracle -n auto --dist=worksteal
 
   build:
     runs-on: ubuntu-latest

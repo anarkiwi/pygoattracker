@@ -16,9 +16,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from pypsid import SidHeader
+from pypsid import SidHeader, write_psid
 from pysidtracker import REACH, BaseSidParser, SidImage, run_init
-from pysidtracker.image import load_prefix, require_ram
+from pysidtracker.image import require_ram
 from deity_informant_analysis.flow.graph import LEN
 
 from pygoattracker._gt1_builds import PLAYERS
@@ -545,15 +545,23 @@ class Gt1Song:
             stub = self.ref.init_stub(address)
             address, data = address - len(stub), stub + data
         require_ram(address, len(data), "packed tune", SngValidationError)
-        head = bytearray(0x7C)
-        head[0:8] = b"PSID\x00\x02\x00\x7c"
-        head[0x0A:0x0C] = address.to_bytes(2, "big")
-        head[0x0C:0x0E] = play.to_bytes(2, "big")
-        head[0x0E:0x10] = len(self.orderlists).to_bytes(2, "big")
-        head[0x10:0x12] = (1).to_bytes(2, "big")
-        for offset, text in ((0x16, name), (0x36, author), (0x56, released)):
-            head[offset : offset + 32] = text.encode("latin-1")[:32].ljust(32, b"\0")
-        return bytes(head) + load_prefix(address) + data
+        for word in (address, play, len(self.orderlists)):
+            word.to_bytes(2, "big")  # write_psid masks a value that does not fit
+        name, author, released = (
+            text.encode("latin-1")[:32].decode("latin-1")
+            for text in (name, author, released)
+        )
+        return write_psid(
+            load=address,
+            init=address,
+            play=play,
+            image=data,
+            name=name,
+            author=author,
+            released=released,
+            songs=len(self.orderlists),
+            embed_load=True,
+        )
 
 
 def _offsets(start: int, blocks) -> list:

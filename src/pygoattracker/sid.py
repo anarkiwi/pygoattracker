@@ -24,7 +24,7 @@ running the init routine in a 6502 emulator (:mod:`jennings`).
 import struct
 from dataclasses import dataclass, field, replace
 
-from pypsid import SidFormatError, SidHeader
+from pypsid import SidFormatError, SidHeader, write_psid
 from pypsid import parse_sid_header as _parse_sid_header
 from pysidtracker import (
     BaseSidParser,
@@ -36,7 +36,6 @@ from pysidtracker import (
     read_bytes,
     trace_init,
 )
-from pysidtracker.image import load_prefix
 from pysidtracker.emu import SidWriteLog
 from pysidtracker.wrap import Wrap, Wrapped, count_entries, measure_wrap
 from pysidtracker.wrap import boot as boot_wrap
@@ -193,12 +192,11 @@ def as_psid(raw: bytes, load_address: int | None = None) -> bytes:
         if len(raw) < 3:
             raise SidParseError("not a PSID/RSID file or a .prg image")
         load_address, raw = int.from_bytes(raw[:2], "little"), raw[2:]
-    header = bytearray(0x7C)
-    header[0:4] = b"PSID"
-    struct.pack_into(
-        ">HHHHHHH", header, 4, 2, 0x7C, 0, load_address, load_address + 3, 1, 1
+    play = load_address + 3
+    struct.pack(">HH", load_address, play)  # write_psid masks a value that does not fit
+    return write_psid(
+        load=load_address, init=load_address, play=play, image=raw, embed_load=True
     )
-    return bytes(header) + load_prefix(load_address) + raw
 
 
 def _bin_default(src, load_address):

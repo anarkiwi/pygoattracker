@@ -420,6 +420,20 @@ def test_sid_round_trip(player):
     assert decoded.patterns == song.patterns
 
 
+def test_sid_header_texts_are_cut_at_their_field_and_latin_1():
+    raw = make_song().to_sid("\xe9" * 40, "A" * 32, "")
+    assert raw[0x16:0x36] == b"\xe9" * 32
+    assert raw[0x36:0x56] == b"A" * 32
+    assert raw[0x56:0x7C] == bytes(0x7C - 0x56)
+    with pytest.raises(UnicodeEncodeError):
+        make_song().to_sid("A" * 32 + "\u20ac")
+
+
+def test_a_negative_address_is_refused():
+    with pytest.raises(OverflowError):
+        make_song(address=-1).to_sid()
+
+
 def test_code_identical_players_told_apart_by_frequency_table():
     for player in ("1.52", "1.51"):
         raw = make_song(player).to_sid()

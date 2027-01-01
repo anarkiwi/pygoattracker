@@ -13,8 +13,7 @@ from functools import lru_cache
 from pysidtracker.playspec import SpecPlayer
 from pysidtracker.playspec.lower import elaborate
 from pysidtracker.playspec.pyexec import compile_program
-from vagrant_moses.memmap import SID_BASE
-from vagrant_moses.sidorder import REGS
+from retrochipmap.c64 import SID_BASE, SID_WRITABLE
 
 from pygoattracker import constants as C
 from pygoattracker import gt2spec
@@ -24,7 +23,7 @@ from pygoattracker.songimage import BASE, song_image
 from pygoattracker.typed import TypedSong
 
 _CHIP = 0x20
-_FILTER = range(C.FC_LO_REG, REGS)
+_FILTER = range(C.FC_LO_REG, SID_WRITABLE)
 
 
 class _Reads:
@@ -198,9 +197,9 @@ class Player(SpecPlayer):
         lay = self.image.layout
         if sink is not None:
             base = SID_BASE if self.image.ghost is None else self.image.ghost
-            return {sink: self._mem[base : base + REGS]}
+            return {sink: self._mem[base : base + SID_WRITABLE]}
         bases = [SID_BASE + chip * _CHIP for chip in range(1 + lay["stereo"])]
-        return {b: self._mem[b : b + REGS] for b in bases}
+        return {b: self._mem[b : b + SID_WRITABLE] for b in bases}
 
 
 def iter_frames(

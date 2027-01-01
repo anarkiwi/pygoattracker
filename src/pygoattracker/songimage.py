@@ -8,8 +8,7 @@ the defines a :class:`~pygoattracker.packed.Build` and a ``PlayerState`` state.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from vagrant_moses.memmap import SID_BASE
-from vagrant_moses.sidorder import REGS
+from retrochipmap.c64 import SID_BASE, SID_WRITABLE
 
 from pygoattracker import constants as C
 from pygoattracker.errors import GoatTrackerError
@@ -282,7 +281,7 @@ def _held(state, build: Build, voices) -> tuple:
     pulse each played channel writes from its variables (zero with no ``state``)."""
     if state is not None and state.ghost:
         return ()
-    regs = state.registers if state else (0,) * REGS
+    regs = state.registers if state else (0,) * SID_WRITABLE
     touched = {reg for reg, _ in build.init_regs}
     out = []
     for c, off in enumerate(voices):
@@ -350,7 +349,7 @@ def _variables(mem: _Memory, sym: dict, channels: int) -> None:
         if k == 2:
             for c in range(channels):
                 mem.poke(start + 7 * c, (c, 0, 0, 0, 0, 1, 0xFE))
-    start = mem.put(bytes(REGS))
+    start = mem.put(bytes(SID_WRITABLE))
     sym.update(("ghost" + name, start + j) for j, name in enumerate(_GHOST))
 
 

@@ -41,8 +41,7 @@ from pysidtracker.emu import SidWriteLog
 from pysidtracker.wrap import Wrap, Wrapped, count_entries, measure_wrap
 from pysidtracker.wrap import boot as boot_wrap
 from pysidtracker.poweron import power_on_ram
-from vagrant_moses.memmap import SID_BASE
-from vagrant_moses.sidorder import REGS
+from retrochipmap.c64 import SID_BASE, SID_WRITABLE
 
 from pygoattracker import constants
 from pygoattracker.errors import SidParseError
@@ -448,7 +447,7 @@ def init_regs(image, subtune=0) -> tuple:
         sorted(
             (addr - base, value)
             for addr, value in writes.items()
-            if base <= addr < base + REGS
+            if base <= addr < base + SID_WRITABLE
         )
     )
 

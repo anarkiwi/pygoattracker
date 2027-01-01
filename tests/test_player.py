@@ -8,7 +8,7 @@ pattern is fetched on frame 4 + 6N and initialized on frame 6 + 6N.
 """
 
 import pytest
-from vagrant_moses.sidorder import REGS
+from retrochipmap.c64 import SID_WRITABLE
 
 from pygoattracker import constants
 from pygoattracker.errors import GoatTrackerError
@@ -90,7 +90,7 @@ def test_first_frame_writes_all_registers(song):
     frames = play(Player(song), 1)
     # The first played frame emits every register (the base MemPlayer diff has
     # no prior snapshot); master volume is seeded to $0F.
-    assert [reg for reg, _ in frames[0]] == list(range(REGS))
+    assert [reg for reg, _ in frames[0]] == list(range(SID_WRITABLE))
     assert (constants.MODE_VOL_REG, 0x0F) in frames[0]
 
 
@@ -98,7 +98,7 @@ def test_first_call_only_inits_song(song):
     player = Player(song)
     writes = player.play_frame()
     assert [value for reg, value in writes if reg != constants.MODE_VOL_REG] == [0] * (
-        REGS - 1
+        SID_WRITABLE - 1
     )
     assert [var(player, "counter", c) for c in range(3)] == [1] * constants.MAX_CHN
 
@@ -820,7 +820,7 @@ def test_keyon_passes_wavetable_gate(song):
 def ghost_state(registers=None, volume=0x0F, **kwargs):
     """A full-ghosting build's state: the ghost image and init's immediates."""
     if registers is None:
-        registers = [0] * REGS
+        registers = [0] * SID_WRITABLE
         registers[constants.MODE_VOL_REG] = 0x0F
     fields = dict(cutoff=0, filttype=0, volume=volume, funk=(8, 5))
     fields.update(kwargs)
@@ -855,7 +855,7 @@ def test_routed_builds_play_on_the_native_core(song, kind):
 def test_ghost_build_init_call_flushes_the_image_ghost(song):
     # The image ghost holds $D418=0: the init call writes it, the next call
     # flushes init's ghost (unchanged volume) and the call after the first tick's.
-    player = Player(song, state=ghost_state([0] * REGS))
+    player = Player(song, state=ghost_state([0] * SID_WRITABLE))
     writes = play(player, 3)
     assert (constants.MODE_VOL_REG, 0x00) in writes[0]
     assert not writes[1]
@@ -863,7 +863,7 @@ def test_ghost_build_init_call_flushes_the_image_ghost(song):
 
 
 def test_ghost_build_init_zeroes_waveform_and_cutoff_low(song):
-    regs = [0] * REGS
+    regs = [0] * SID_WRITABLE
     regs[constants.CONTROL_REG] = 0xC1
     regs[constants.FC_LO_REG] = 0x07
     player = Player(song, state=ghost_state(regs))
@@ -876,7 +876,7 @@ def test_ghost_build_init_zeroes_waveform_and_cutoff_low(song):
 
 
 def test_ghost_voice_bytes_are_the_channel_variables(song):
-    regs = [0] * REGS
+    regs = [0] * SID_WRITABLE
     regs[0:4] = [0xE8, 0x03, 0x00, 0x04]
     player = Player(song, state=ghost_state(regs))
     play(player, 3)
@@ -894,7 +894,7 @@ def test_chip_state_seeds_the_variables_without_a_ghost(song):
     frames = whole(song)
     plain = Player(song).render_grid(frames)
     assert Player(song, state=ghost_state(ghost=False)).render_grid(frames) == plain
-    regs = [0] * REGS
+    regs = [0] * SID_WRITABLE
     regs[0:2] = [0xE8, 0x03]
     player = Player(song, state=ghost_state(regs, ghost=False))
     first, second = play(player, 2)
@@ -903,7 +903,7 @@ def test_chip_state_seeds_the_variables_without_a_ghost(song):
 
 
 def test_chip_state_envelopes_hold_from_the_first_tick(song):
-    regs = [0] * REGS
+    regs = [0] * SID_WRITABLE
     regs[constants.AD_REG : constants.SR_REG + 1] = [0xDF, 0xF9]
     player = Player(song, state=ghost_state(regs, ghost=False))
     first, second = play(player, 2)
@@ -912,7 +912,7 @@ def test_chip_state_envelopes_hold_from_the_first_tick(song):
 
 
 def test_chip_state_song_init_call_outputs_its_register_loads(song):
-    regs = [0] * REGS
+    regs = [0] * SID_WRITABLE
     regs[0:2] = [0xE8, 0x03]
     init = ((constants.FREQ_LO_REG, 0xE8), (constants.FREQ_HI_REG, 0x03))
     loads = Player(song, state=ghost_state(regs, ghost=False, init=init))
@@ -932,7 +932,7 @@ def test_state_seeds_the_calculated_speed_notes_init_keeps():
     vib = song.speedtable.add(0x80, 0x00)
     for row in range(8):
         song.patterns[0].rows[row] = Row(command=0x4, data=vib)
-    regs = [0] * REGS
+    regs = [0] * SID_WRITABLE
     regs[0:2] = [C4_FREQ & 0xFF, C4_FREQ >> 8]
     table = constants.FREQ_TABLE
     for lastnote, step in ((52, table[53] - table[52]), (None, table[1] - table[0])):
@@ -944,7 +944,7 @@ def test_state_seeds_the_calculated_speed_notes_init_keeps():
 
 
 def test_pulse_width_highs_output_their_nibble(song):
-    regs = [0] * REGS
+    regs = [0] * SID_WRITABLE
     regs[constants.PULSE_HI_REG] = 0x81
     first = dict(Player(song, state=ghost_state(regs)).play_frame())
     assert first[constants.PULSE_HI_REG] == 0x01
@@ -1120,6 +1120,6 @@ def test_a_ghost_on_the_second_chip_s_channels_flushes_the_first_chip():
     frames = whole(song)
     grid = plain.render_grid(frames)
     assert ghost.render_grid(frames + 1)[1:] == grid
-    assert ghost.tick(0x0F00)[0x0F00][:REGS] == bytes(
-        ghost.memory[ghost.image.ghost : ghost.image.ghost + REGS]
+    assert ghost.tick(0x0F00)[0x0F00][:SID_WRITABLE] == bytes(
+        ghost.memory[ghost.image.ghost : ghost.image.ghost + SID_WRITABLE]
     )

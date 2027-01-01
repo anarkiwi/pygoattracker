@@ -9,7 +9,7 @@ from pysidtracker import SidImage
 from pysidtracker.formats import SpecBinding
 from pysidtracker.irqhost import TunePlayer
 from pysidtracker.notes import frequency
-from vagrant_moses.memmap import SID_BASE
+from retrochipmap.c64 import SID_BASE
 
 from pygoattracker import constants, gt1spec, gt2spec
 from pygoattracker.errors import SidParseError

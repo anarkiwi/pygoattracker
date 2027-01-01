@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pysidtracker import render_player_wav, run_cli, seconds_to_frames
 from pysidtracker.cli import add_grammar_command
-from vagrant_moses.memmap import PAL
+from retrochipmap.c64 import PAL
 
 from pygoattracker import audio, constants, convert, ninja, reglog
 from pygoattracker.errors import GoatTrackerError

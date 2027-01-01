@@ -195,6 +195,20 @@ def test_load_image_explicit_load_address():
     assert image.end == 0x2003
 
 
+def test_as_psid_wraps_a_prg_and_a_bin():
+    fields = b"PSID\x00\x02\x00\x7c\x00\x00\x10\x00\x10\x03\x00\x01\x00\x01"
+    wrapped = fields.ljust(0x7C, b"\x00") + b"\x00\x10\xea"
+    assert sid.as_psid(b"\x00\x10\xea") == wrapped
+    assert sid.as_psid(b"\xea", 0x1000) == wrapped
+    assert sid.as_psid(wrapped) == wrapped
+
+
+@pytest.mark.parametrize("load", [-1, 0xFFFD, 0x10000])
+def test_as_psid_refuses_an_entry_outside_memory(load):
+    with pytest.raises(struct.error):
+        sid.as_psid(b"\xea", load)
+
+
 def test_load_image_overrun():
     header = bytearray(0x7C)
     header[0:4] = b"PSID"

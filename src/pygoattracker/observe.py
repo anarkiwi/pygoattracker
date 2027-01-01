@@ -9,7 +9,7 @@ from typing import NamedTuple
 
 from deity_informant_6502.isa import OPCODES
 from pysidtracker.emu import observe_data_access
-from vagrant_moses import memmap as mm
+from retrochipmap import c64
 
 from pygoattracker.errors import SidParseError
 from pygoattracker.packed import channel_count, pattern_bytes, stride
@@ -27,7 +27,7 @@ _LOST |= {"SBX": (X,), "ALR": (A,), "ANC": (A,), "ARR": (A,)}
 _LOST |= {k: (A,) for k in ("DCP", "ISC", "SLO", "SRE", "RLA", "RRA", "SAX")}
 _INDEX = {"absx": X, "zpx": X, "indx": X, "absy": Y, "zpy": Y, "indy": Y}
 _ZP = {"zp", "zpx", "zpy", "indx", "indy", "imm", "rel", "impl", "acc"}
-_IO = range(mm.SID_BASE, mm.SID_BASE + 0x400)
+_IO = range(c64.SID_BASE, c64.SID_END)
 _UNKNOWN = (None, False, None, None)
 _CYCLES = 200_000
 

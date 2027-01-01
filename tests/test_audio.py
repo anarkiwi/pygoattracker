@@ -4,7 +4,7 @@ import wave
 
 import numpy as np
 import pytest
-from vagrant_moses.memmap import PAL
+from retrochipmap.c64 import PAL
 
 from pygoattracker import audio
 from pygoattracker.errors import GoatTrackerError

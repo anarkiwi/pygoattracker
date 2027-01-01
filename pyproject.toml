@@ -26,11 +26,12 @@ dependencies = [
     "numpy>=1.23",
     "pypsid>=0.1.1",
     "pysidtracker>=0.81.0",
-    "vagrant-moses>=0.70.0",
+    "retrochipmap>=0.1.0",
 ]
 
 [project.optional-dependencies]
 dev = [
+    "vagrant-moses>=0.70.0",
     "pysidtracker[survey]>=0.81.0",
     # The run coverage of the spec coverage proofs (scripts/spec_coverage.py).
     "deity-informant-evidence[coverage]>=0.1.0,<0.2",

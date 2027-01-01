@@ -18,7 +18,7 @@ from pysidtracker.reglog import (
     register_writes_from_player,
     write_reglog,
 )
-from vagrant_moses.memmap import PAL
+from retrochipmap.c64 import PAL
 
 from pygoattracker.errors import GoatTrackerError
 from pygoattracker.model import Song

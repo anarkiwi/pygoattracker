@@ -28,7 +28,7 @@ from pysidtracker.audio import (
     write_wav,
 )
 from pysidtracker.audio import render_samples as _render_samples
-from vagrant_moses.memmap import PAL
+from retrochipmap.c64 import PAL
 
 from pygoattracker.errors import GoatTrackerError
 from pygoattracker.model import Song
